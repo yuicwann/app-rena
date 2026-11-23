@@ -1,164 +1,173 @@
-import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
+import { getMaterialProgress } from '@/shared/lib/learningProgress';
+import { getInitials } from '@/shared/lib/initials';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useProgressStore } from '@/store/progressStore';
-import { getInitials } from '@/shared/lib/initials';
-import { defaultStudent, modulesData } from './data/dashboardData';
+import { defaultStudent, materiTopics, modulesData } from './data/dashboardData';
 import { StepStatus } from './types/dashboard';
 import {
-  DashboardTopBar,
   ActiveModuleCard,
+  DashboardTopBar,
+  GuestLoginPromptModal,
   TimelineStepRow,
   UpcomingModuleHeader,
-  GuestLoginPromptModal,
-  MateriReaderModal,
 } from './components';
 
 export function MateriScreen() {
   const router = useRouter();
+  const auth = useAuthStore();
+  const progress = useProgressStore();
+  const syncWithServer = progress.syncWithServer;
+  const nickname = useSettingsStore((state) => state.nickname);
+  const [prompt, setPrompt] = useState('');
 
-  // Auth Context
-  const isGuest = useAuthStore((s) => s.isGuest);
-  const authUser = useAuthStore((s) => s.user);
-  const tokensState = useAuthStore((s) => s.tokens);
-  const isUserLoggedIn = !isGuest && !!tokensState?.accessToken;
+  const signedIn = !auth.isGuest && !!auth.tokens?.accessToken;
+  const owned =
+    signedIn &&
+    !!auth.user?.id &&
+    (progress.userId === auth.user.id || progress.userId === null);
+  const completed = owned ? progress.completedSteps : [];
+  const material = getMaterialProgress(completed);
+  const simulated = owned && progress.simulasi.runs.length > 0;
+  const troubleshootEntries = owned ? Object.values(progress.troubleshoot) : [];
+  const troubleshootSolved = troubleshootEntries.some((entry) => entry.solved);
+  const bestStars = troubleshootEntries.reduce(
+    (max, entry) => Math.max(max, entry.bestStars),
+    0
+  );
+  const evaluated = owned && progress.quiz.history.length > 0;
+  const bestQuizScore = owned ? progress.quiz.best : null;
 
-  // Nickname & Real Progress Data
-  const storeNickname = useSettingsStore((s) => s.nickname);
-  const progressUserId = useProgressStore((s) => s.userId);
-  const completedSteps = useProgressStore((s) => s.completedSteps);
-  const activeStepId = useProgressStore((s) => s.activeStepId);
-  const progressPercentage = useProgressStore((s) => s.progressPercentage);
-  const completeStep = useProgressStore((s) => s.completeStep);
-  const syncWithServer = useProgressStore((s) => s.syncWithServer);
-
-  // Validasi kepemilikan data: jika data store milik user lain atau belum disinkronisasi, anggap 0% bersih
-  const isProgressOwnedByActiveUser =
-    isUserLoggedIn && authUser?.id
-      ? progressUserId === authUser.id
-      : false;
-
-  const effectiveCompletedSteps = isUserLoggedIn
-    ? isProgressOwnedByActiveUser
-      ? completedSteps
-      : []
-    : [];
-
-  const effectiveActiveStepId = isUserLoggedIn
-    ? isProgressOwnedByActiveUser
-      ? activeStepId
-      : 'm1-s1'
-    : 'm1-s1';
-
-  const effectiveProgress = isUserLoggedIn
-    ? isProgressOwnedByActiveUser
-      ? progressPercentage
-      : 0
+  const flowPercent = signedIn
+    ? Math.min(
+        100,
+        material.count * 15 +
+          (simulated ? 15 : 0) +
+          (troubleshootSolved ? 10 : 0) +
+          (evaluated ? 15 : 0)
+      )
     : 0;
 
-  // Modal State for Guest Lock Prompt
-  const [promptModalVisible, setPromptModalVisible] = useState(false);
-  const [selectedStepTitle, setSelectedStepTitle] = useState('');
+  const name =
+    auth.user?.username ||
+    nickname ||
+    (auth.isGuest ? 'Siswa Tamu' : defaultStudent.name);
 
-  // Modal State for Material Learning Reader
-  const [readerModalVisible, setReaderModalVisible] = useState(false);
-  const [readerStepInfo, setReaderStepInfo] = useState<{
-    stepId: string;
-    title: string;
-    moduleId: string;
-    isCompleted: boolean;
-  } | null>(null);
-
-  // Sinkronisasi data progres real dari server saat layar dimuat untuk user yang login
-  useEffect(() => {
-    if (isUserLoggedIn && tokensState?.accessToken) {
-      syncWithServer(tokensState.accessToken, authUser?.id);
-    }
-  }, [isUserLoggedIn, tokensState?.accessToken, authUser?.id, syncWithServer]);
-
-  // Progres pembelajaran: jika mode tamu atau akun baru, progres terkunci pada 0%
-  const currentProgress = effectiveProgress;
-
-  const studentName = isUserLoggedIn
-    ? authUser?.username || storeNickname || defaultStudent.name
-    : isGuest
-    ? storeNickname || 'Siswa Tamu'
-    : storeNickname || defaultStudent.name;
-
-  const studentProgram = authUser?.class?.name
-    ? `${authUser.class.name} • TAV`
+  const studentProgram = auth.user?.class?.name
+    ? `${auth.user.class.name} : TAV`
     : defaultStudent.program;
 
-  const student = {
-    ...defaultStudent,
-    name: studentName,
-    initials: getInitials(studentName),
-    program: studentProgram,
-    progressPercentage: currentProgress,
+  useEffect(() => {
+    if (signedIn && auth.tokens?.accessToken) {
+      void syncWithServer(auth.tokens.accessToken, auth.user?.id);
+    }
+  }, [signedIn, auth.tokens?.accessToken, auth.user?.id, syncWithServer]);
+
+  const openLesson = (index: number) => {
+    const topic = materiTopics[index];
+    if (!topic) return;
+    if (!signedIn) {
+      setPrompt(topic.title);
+      return;
+    }
+    const isDone = completed.includes(topic.id);
+    const isNext = topic.id === material.next;
+    if (!isDone && !isNext) return;
+    router.push(topic.route);
   };
+
+  const openStageTab = (
+    route: '/materi/simulasi' | '/(tabs)/simulasi' | '/(tabs)/troubleshoot' | '/(tabs)/evaluasi',
+    title: string
+  ) => {
+    if (!signedIn) {
+      setPrompt(title);
+      return;
+    }
+    router.push(route);
+  };
+
+  const nextTopicIndex = Math.max(
+    0,
+    materiTopics.findIndex((topic) => topic.id === material.next)
+  );
 
   const module1 = modulesData[0];
   const module2 = modulesData[1];
 
-  // Apakah Modul 1 sudah selesai semua? Jika ya, buka Modul 2
-  const isModule1Completed = module1
-    ? module1.steps.every((s) => effectiveCompletedSteps.includes(s.id))
-    : false;
-
-  const handleStepPress = async (
-    stepId: string,
-    title: string,
-    moduleId: string,
-    type?: string
-  ) => {
-    // Jika belum login dengan akun sah (guest), kunci interaksi dan tampilkan prompt login
-    if (!isUserLoggedIn) {
-      setSelectedStepTitle(title);
-      setPromptModalVisible(true);
-      return;
-    }
-
-    // Khusus Tahap 1 Modul 1 (Materi Ajar): Buka halaman interaktif per topik khusus
+  const getStagePresentation = (stepId: string, stepTitle: string) => {
     if (stepId === 'm1-s1') {
-      router.push('/materi/tahap-1');
-      return;
+      const status: StepStatus = material.finished ? 'completed' : 'active';
+      const buttonLabel = material.finished
+        ? 'Ulangi Materi'
+        : material.count > 0
+        ? 'Lanjut Materi'
+        : 'Mulai Materi';
+      return {
+        status,
+        buttonLabel,
+        score: undefined as number | undefined,
+        onPressAction: () => openLesson(material.finished ? 0 : nextTopicIndex),
+      };
     }
 
-    // Untuk langkah kuis/troubleshooting/praktikal, arahkan ke tab terkait
-    if (type === 'quiz') {
-      router.push('/(tabs)/evaluasi');
-      return;
-    }
-    if (type === 'troubleshoot') {
-      router.push('/(tabs)/troubleshoot');
-      return;
-    }
-    if (type === 'practical') {
-      router.push('/(tabs)/simulasi');
-      return;
+    if (stepId === 'm1-simulasi') {
+      const status: StepStatus = simulated
+        ? 'completed'
+        : material.finished
+        ? 'active'
+        : 'locked';
+      return {
+        status,
+        buttonLabel: simulated ? 'Buka Ulang Simulasi' : 'Mulai Simulasi Sinyal',
+        score: undefined as number | undefined,
+        onPressAction:
+          signedIn && status === 'locked'
+            ? undefined
+            : () => openStageTab('/materi/simulasi', stepTitle),
+      };
     }
 
-    // Buka sesi belajar materi (baca kartu & kerjakan cek cepat)
-    const isAlreadyCompleted = effectiveCompletedSteps.includes(stepId);
-    setReaderStepInfo({
-      stepId,
-      title,
-      moduleId,
-      isCompleted: isAlreadyCompleted,
-    });
-    setReaderModalVisible(true);
-  };
-
-  const handleCompleteMaterial = async () => {
-    if (readerStepInfo) {
-      await completeStep(readerStepInfo.stepId, undefined, readerStepInfo.moduleId);
+    if (stepId === 'm1-troubleshoot') {
+      const status: StepStatus = troubleshootSolved
+        ? 'completed'
+        : material.finished && simulated
+        ? 'active'
+        : 'locked';
+      return {
+        status,
+        buttonLabel: troubleshootSolved
+          ? 'Latihan Kasus Lain'
+          : 'Mulai Kasus Troubleshooting',
+        score: bestStars > 0 ? bestStars : undefined,
+        onPressAction:
+          signedIn && status === 'locked'
+            ? undefined
+            : () => openStageTab('/(tabs)/troubleshoot', stepTitle),
+      };
     }
+
+    const status: StepStatus = evaluated
+      ? 'completed'
+      : material.finished && simulated && troubleshootSolved
+      ? 'active'
+      : 'locked';
+    return {
+      status,
+      buttonLabel: evaluated ? 'Lihat Hasil & Ulangi' : 'Mulai Kuis Evaluasi',
+      score: bestQuizScore ?? undefined,
+      onPressAction:
+        signedIn && status === 'locked'
+          ? undefined
+          : () => openStageTab('/(tabs)/evaluasi', stepTitle),
+    };
   };
 
   return (
@@ -168,11 +177,18 @@ export function MateriScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Clean, Unified TopBar: Greeting + Subtitle + Profile Avatar */}
-        <DashboardTopBar student={student} isGuest={!isUserLoggedIn} />
+        <DashboardTopBar
+          student={{
+            ...defaultStudent,
+            name,
+            initials: getInitials(name),
+            program: studentProgram,
+            progressPercentage: flowPercent,
+          }}
+          isGuest={!signedIn}
+        />
 
-        {/* Compact, Calm Guest Strip (Only shown when not logged in) */}
-        {!isUserLoggedIn && (
+        {!signedIn && (
           <Pressable
             onPress={() => router.push('/login')}
             style={({ pressed }) => [styles.guestStrip, pressed && styles.guestStripPressed]}
@@ -181,7 +197,7 @@ export function MateriScreen() {
           >
             <View style={styles.guestStripLeft}>
               <View style={styles.guestStripIconWrapper}>
-                <Ionicons name="lock-closed" size={14} color="#D97706" />
+                <Ionicons name="lock-closed" size={14} color="#92400E" />
               </View>
               <Text style={styles.guestStripTitle}>Mode Siswa Tamu</Text>
             </View>
@@ -193,134 +209,57 @@ export function MateriScreen() {
           </Pressable>
         )}
 
-        {/* Modul 1: Clean Unit Header */}
         {module1 && (
           <ActiveModuleCard
             module={{
               ...module1,
-              progressPercentage: currentProgress,
+              progressPercentage: flowPercent,
             }}
-            isGuestLocked={!isUserLoggedIn}
+            isGuestLocked={!signedIn}
           />
         )}
 
-        {/* Modul 1: Focused Journey Steps */}
         {module1 && (
           <View style={styles.timelineSection}>
             {module1.steps.map((step, index) => {
-              const isCompleted = isUserLoggedIn && effectiveCompletedSteps.includes(step.id);
-              const isActive =
-                isUserLoggedIn &&
-                (step.id === effectiveActiveStepId || (!effectiveActiveStepId && index === 0));
-              const status: StepStatus = isCompleted ? 'completed' : isActive ? 'active' : 'locked';
-
-              // Label tombol dinamis sesuai status penyelesaian
-              let dynamicButtonLabel = step.buttonLabel;
-              if (isActive) {
-                if (step.type === 'material') {
-                  dynamicButtonLabel = 'Buka Materi Ajar';
-                } else if (step.type === 'quiz') {
-                  dynamicButtonLabel = 'Mulai Latihan Soal';
-                } else if (step.type === 'troubleshoot') {
-                  dynamicButtonLabel = 'Mulai Kasus Troubleshooting';
-                } else if (step.type === 'practical') {
-                  dynamicButtonLabel = 'Mulai Simulasi Osiloskop';
-                } else {
-                  dynamicButtonLabel = 'Mulai Belajar';
-                }
-              } else if (isCompleted) {
-                dynamicButtonLabel = step.type === 'material' ? 'Buka Ulang Materi Ajar' : 'Baca Ulang Materi';
-              }
-
+              const stage = getStagePresentation(step.id, step.title);
               return (
                 <TimelineStepRow
                   key={step.id}
                   step={{
                     ...step,
-                    status,
-                    buttonLabel: dynamicButtonLabel,
-                    score: isCompleted ? step.score : undefined,
+                    status: signedIn ? stage.status : 'locked',
+                    buttonLabel: stage.buttonLabel,
+                    score: signedIn ? stage.score : undefined,
                   }}
                   isLast={index === module1.steps.length - 1}
-                  isGuestLocked={!isUserLoggedIn}
-                  onPressAction={() =>
-                    handleStepPress(step.id, step.title, module1.id, step.type)
-                  }
+                  isGuestLocked={!signedIn}
+                  completedTopicIds={completed}
+                  nextTopicId={material.next}
+                  onSelectTopic={openLesson}
+                  onPressAction={stage.onPressAction}
                 />
               );
             })}
           </View>
         )}
 
-        {/* Modul 2: Sleek upcoming preview (or active steps if Modul 1 completed) */}
-        {module2 && !isModule1Completed && (
-          <UpcomingModuleHeader module={module2} />
-        )}
+        {module2 && <UpcomingModuleHeader module={module2} />}
 
-        {module2 && isModule1Completed && (
-          <>
-            <UpcomingModuleHeader module={module2} />
-            <View style={styles.timelineSection}>
-              {module2.steps.map((step, index) => {
-                const isCompleted = isUserLoggedIn && effectiveCompletedSteps.includes(step.id);
-                const isActive =
-                  isUserLoggedIn &&
-                  (step.id === effectiveActiveStepId || (!effectiveActiveStepId && index === 0));
-                const status: StepStatus = isCompleted ? 'completed' : isActive ? 'active' : 'locked';
-
-                let dynamicButtonLabel = step.buttonLabel;
-                if (isActive) {
-                  if (step.type === 'material') {
-                    dynamicButtonLabel = 'Mulai Baca Modul';
-                  } else if (step.type === 'quiz') {
-                    dynamicButtonLabel = 'Mulai Latihan Soal';
-                  } else if (step.type === 'troubleshoot') {
-                    dynamicButtonLabel = 'Mulai Analisis Kasus';
-                  } else if (step.type === 'practical') {
-                    dynamicButtonLabel = 'Mulai Praktik Audio';
-                  } else {
-                    dynamicButtonLabel = 'Mulai Belajar';
-                  }
-                } else if (isCompleted) {
-                  dynamicButtonLabel = 'Baca Ulang Materi';
-                }
-
-                return (
-                  <TimelineStepRow
-                    key={step.id}
-                    step={{
-                      ...step,
-                      status,
-                      buttonLabel: dynamicButtonLabel,
-                      score: isCompleted ? step.score : undefined,
-                    }}
-                    isLast={index === module2.steps.length - 1}
-                    isGuestLocked={!isUserLoggedIn}
-                    onPressAction={() =>
-                      handleStepPress(step.id, step.title, module2.id, step.type)
-                    }
-                  />
-                );
-              })}
-            </View>
-          </>
+        {owned && !!progress.syncError && (
+          <View style={styles.syncNoteCard}>
+            <Ionicons name="cloud-offline-outline" size={16} color="#526049" />
+            <Text style={styles.syncNoteText}>
+              Server belum terhubung. Progres lokal tetap tersedia di perangkat ini.
+            </Text>
+          </View>
         )}
       </ScrollView>
 
-      {/* Modal Dialog Prompt Login untuk Akun Tamu */}
       <GuestLoginPromptModal
-        visible={promptModalVisible}
-        stepTitle={selectedStepTitle}
-        onClose={() => setPromptModalVisible(false)}
-      />
-
-      {/* Modal Sesi Belajar Materi */}
-      <MateriReaderModal
-        visible={readerModalVisible}
-        stepTitle={readerStepInfo?.title}
-        isAlreadyCompleted={readerStepInfo?.isCompleted}
-        onClose={() => setReaderModalVisible(false)}
-        onComplete={handleCompleteMaterial}
+        visible={!!prompt}
+        stepTitle={prompt}
+        onClose={() => setPrompt('')}
       />
     </SafeAreaView>
   );
@@ -336,16 +275,18 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colors.background,
   },
   scrollContent: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
     paddingHorizontal: tokens.spacing.lg,
     paddingTop: 4,
     paddingBottom: 100,
   },
-
-  // Sleek Guest Notice Strip (Replaces the giant yellow box)
   guestStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 48,
     backgroundColor: '#FFFBEA',
     borderColor: '#FDE68A',
     borderWidth: 1.5,
@@ -381,8 +322,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     backgroundColor: tokens.colors.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: tokens.radii.full,
     borderBottomWidth: 2,
     borderBottomColor: tokens.colors.primaryDark,
@@ -392,9 +333,25 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
   },
-
   timelineSection: {
     marginBottom: tokens.spacing.md,
     overflow: 'visible',
+  },
+  syncNoteCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: tokens.radii.md,
+    backgroundColor: '#F5F3F3',
+    borderWidth: 1,
+    borderColor: tokens.colors.border,
+    marginTop: tokens.spacing.sm,
+  },
+  syncNoteText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#526049',
   },
 });

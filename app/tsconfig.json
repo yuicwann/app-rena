@@ -7,14 +7,14 @@
     "types": ["jest"],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"],
       "@/features/*": ["./src/features/*"],
       "@/shared/*": ["./src/shared/*"],
       "@/store/*": ["./src/store/*"],
       "@/i18n": ["./src/i18n/index.ts"],
       "@/i18n/*": ["./src/i18n/*"],
       "@/content/*": ["./content/*"],
-      "@/assets/*": ["./assets/*"]
+      "@/assets/*": ["./assets/*"],
+      "@/*": ["./src/*"]
     }
   },
   "include": [

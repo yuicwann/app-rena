@@ -113,8 +113,11 @@ export function OscilloscopeCanvas({
         const loVal = Math.cos(x * 10 * kBase);
         y = centerY - baseAmp * 0.9 * loVal;
       } else if (stage === 'mixer_if') {
-        // Frekuensi Menengah IF (tepat 5 siklus per 170px)
-        const ifVal = Math.sin(x * 5 * kBase);
+        // Conversion changes the carrier frequency while preserving its modulation.
+        const modulation = Math.sin(x * kBase);
+        const ifVal = mode === 'AM'
+          ? (1 + 0.48 * modulation) * 0.7 * Math.sin(x * 5 * kBase)
+          : Math.sin(x * 5 * kBase + 2.4 * modulation);
         y = centerY - baseAmp * 0.85 * ifVal;
       } else {
         if (mode === 'AM') {

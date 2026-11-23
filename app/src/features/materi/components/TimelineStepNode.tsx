@@ -10,11 +10,18 @@ export interface TimelineStepNodeProps {
   isGuestLocked?: boolean;
 }
 
+const STEP_ICONS: Record<StepType, keyof typeof Ionicons.glyphMap> = {
+  material: 'book',
+  practical: 'pulse',
+  troubleshoot: 'construct',
+  quiz: 'ribbon',
+};
+
 export function TimelineStepNode({ status, type, isGuestLocked = false }: TimelineStepNodeProps) {
   if (isGuestLocked) {
     return (
       <View style={[styles.nodeBase, styles.lockedNode]}>
-        <Ionicons name="lock-closed" size={18} color={tokens.colors.textDisabled} />
+        <Ionicons name="lock-closed" size={18} color="#526049" />
       </View>
     );
   }
@@ -32,7 +39,7 @@ export function TimelineStepNode({ status, type, isGuestLocked = false }: Timeli
       <View style={styles.activeRingWrapper}>
         <View style={[styles.nodeBase, styles.activeNode]}>
           <Ionicons
-            name={type === 'material' ? 'book' : 'document-text'}
+            name={STEP_ICONS[type]}
             size={20}
             color="#FFFFFF"
           />
@@ -45,9 +52,9 @@ export function TimelineStepNode({ status, type, isGuestLocked = false }: Timeli
   return (
     <View style={[styles.nodeBase, styles.lockedNode]}>
       <Ionicons
-        name={type === 'practical' ? 'options' : 'lock-closed'}
+        name={STEP_ICONS[type]}
         size={18}
-        color={tokens.colors.textDisabled}
+        color="#526049"
       />
     </View>
   );

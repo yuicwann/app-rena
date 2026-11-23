@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Modal, ScrollView, Pressable, StyleProp, ViewStyle } from 'react-native';
+import { View, StyleSheet, Modal, ScrollView, Pressable, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
 import { DuoButton } from '@/shared/ui/DuoButton';
-import { DuoAlert } from '@/shared/ui/DuoAlert';
 import { DuoBadge } from '@/shared/ui/DuoBadge';
 import materiContent from '../../../../content/materi.json';
 
@@ -27,17 +27,6 @@ const defaultSection = {
   title: 'Diagram Blok Radio',
   objective: 'Memahami alur dasar penerima AM dan FM',
   cards: [defaultCard],
-  quickCheck: {
-    question: 'Pada urutan penerima FM, Limiter berada di antara...',
-    options: [
-      'Penguat IF dan Detektor FM',
-      'Antena dan Tuner',
-      'Detektor dan Speaker',
-      'Mixer dan Osilator Lokal',
-    ],
-    correctIndex: 0,
-    explanation: 'Limiter ditempatkan persis setelah penguat IF untuk membatasi amplitudo sebelum masuk ke detektor FM.',
-  },
 };
 
 export function MateriReaderModal({
@@ -47,23 +36,15 @@ export function MateriReaderModal({
   stepTitle,
   isAlreadyCompleted = false,
 }: MateriReaderModalProps) {
+  const insets = useSafeAreaInsets();
+  const bottomFooterPadding = Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 8) + 12;
+
   const section = (materiContent?.sections && materiContent.sections[0]) ? materiContent.sections[0] : defaultSection;
   const card = (section.cards && section.cards[0]) ? section.cards[0] : defaultCard;
-  const quickCheck = section.quickCheck || defaultSection.quickCheck;
 
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const isAnswerCorrect = selectedOption === quickCheck.correctIndex;
-
-  const handleSelectOption = (index: number) => {
-    setSelectedOption(index);
-    setHasSubmitted(true);
-  };
-
   const handleFinish = async () => {
-    if (!isAnswerCorrect && !isAlreadyCompleted) return;
     setIsSubmitting(true);
     try {
       await onComplete();
@@ -74,8 +55,6 @@ export function MateriReaderModal({
   };
 
   const handleClose = () => {
-    setSelectedOption(null);
-    setHasSubmitted(false);
     onClose();
   };
 
@@ -177,101 +156,24 @@ export function MateriReaderModal({
                 </View>
               </View>
             </View>
-
-            {/* Quick Check Section */}
-            <View style={styles.quickCheckCard}>
-              <View style={styles.quickCheckHeader}>
-                <Ionicons name="help-circle" size={20} color={tokens.colors.accentDark} />
-                <Text variant="titleSmall" style={styles.quickCheckTitle}>
-                  Cek Cepat Pemahaman
-                </Text>
-              </View>
-
-              <Text variant="body" style={styles.questionText}>
-                {quickCheck.question}
-              </Text>
-
-              <View style={styles.optionsList}>
-                {quickCheck.options.map((option: string, idx: number) => {
-                  const isSelected = selectedOption === idx;
-                  const isCorrect = idx === quickCheck.correctIndex;
-                  const showResult = hasSubmitted;
-
-                  const buttonStyles: StyleProp<ViewStyle>[] = [styles.optionButton];
-                  if (isSelected) {
-                    if (showResult && isCorrect) {
-                      buttonStyles.push(styles.optionButtonCorrect);
-                    } else if (showResult && !isCorrect) {
-                      buttonStyles.push(styles.optionButtonWrong);
-                    } else {
-                      buttonStyles.push(styles.optionButtonSelected);
-                    }
-                  } else if (showResult && isCorrect) {
-                    buttonStyles.push(styles.optionButtonCorrect);
-                  }
-
-                  return (
-                    <Pressable
-                      key={idx}
-                      onPress={() => handleSelectOption(idx)}
-                      style={buttonStyles}
-                    >
-                      <View style={styles.optionIndexCircle}>
-                        <Text style={styles.optionIndexText}>
-                          {String.fromCharCode(65 + idx)}
-                        </Text>
-                      </View>
-                      <Text style={styles.optionText}>{option}</Text>
-                      {showResult && isCorrect && (
-                        <Ionicons name="checkmark-circle" size={18} color="#059669" />
-                      )}
-                      {showResult && isSelected && !isCorrect && (
-                        <Ionicons name="close-circle" size={18} color={tokens.colors.error} />
-                      )}
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              {/* Feedback Alert */}
-              {hasSubmitted && (
-                <View style={styles.feedbackContainer}>
-                  {isAnswerCorrect ? (
-                    <DuoAlert
-                      variant="success"
-                      message={`Tepat sekali! ${quickCheck.explanation}`}
-                    />
-                  ) : (
-                    <DuoAlert
-                      variant="warning"
-                      message="Jawabanmu belum tepat. Coba pilih kembali jawaban yang sesuai dengan alur blok radio di atas."
-                    />
-                  )}
-                </View>
-              )}
-            </View>
           </ScrollView>
 
           {/* Bottom Action Footer */}
-          <View style={styles.footer}>
-            {isAnswerCorrect || isAlreadyCompleted ? (
-              <DuoButton
-                label={isSubmitting ? 'Menyimpan...' : 'Selesaikan Materi & Simpan Progres'}
-                variant="green"
-                size="large"
-                disabled={isSubmitting}
-                icon={<Ionicons name="checkmark-done" size={20} color="#FFFFFF" />}
-                onPress={handleFinish}
-              />
-            ) : (
-              <DuoButton
-                label="Jawab Cek Cepat untuk Menyelesaikan"
-                variant="white"
-                size="large"
-                disabled={true}
-                onPress={() => {}}
-              />
-            )}
+          <View style={[styles.footer, { paddingBottom: bottomFooterPadding }]}>
+            <DuoButton
+              label={
+                isSubmitting
+                  ? 'Menyimpan...'
+                  : isAlreadyCompleted
+                  ? 'Selesai & Lanjut'
+                  : 'Selesai & Lanjut'
+              }
+              variant="green"
+              size="large"
+              disabled={isSubmitting}
+              icon={<Ionicons name="checkmark-done" size={20} color="#FFFFFF" />}
+              onPress={handleFinish}
+            />
           </View>
         </View>
       </View>
@@ -435,82 +337,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#047857',
     textAlign: 'center',
-  },
-  quickCheckCard: {
-    backgroundColor: tokens.colors.surface,
-    padding: tokens.spacing.lg,
-    borderRadius: tokens.radii.lg,
-    borderWidth: 1.5,
-    borderColor: tokens.colors.border,
-    borderBottomWidth: 3,
-    borderBottomColor: tokens.colors.borderDark,
-    gap: tokens.spacing.md,
-  },
-  quickCheckHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  quickCheckTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: tokens.colors.text,
-  },
-  questionText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: tokens.colors.text,
-    lineHeight: 20,
-  },
-  optionsList: {
-    gap: tokens.spacing.sm,
-  },
-  optionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spacing.sm,
-    backgroundColor: tokens.colors.background,
-    paddingVertical: 12,
-    paddingHorizontal: tokens.spacing.md,
-    borderRadius: tokens.radii.md,
-    borderWidth: 1.5,
-    borderColor: tokens.colors.border,
-  },
-  optionButtonSelected: {
-    backgroundColor: '#EFF6FF',
-    borderColor: tokens.colors.secondary,
-  },
-  optionButtonCorrect: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#10B981',
-  },
-  optionButtonWrong: {
-    backgroundColor: '#FEF2F2',
-    borderColor: tokens.colors.error,
-  },
-  optionIndexCircle: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: tokens.colors.surface,
-    borderWidth: 1,
-    borderColor: tokens.colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  optionIndexText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: tokens.colors.textSecondary,
-  },
-  optionText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-    color: tokens.colors.text,
-  },
-  feedbackContainer: {
-    marginTop: 4,
   },
   footer: {
     padding: tokens.spacing.lg,

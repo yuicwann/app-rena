@@ -521,7 +521,8 @@ Melakukan autentikasi menggunakan nama kelas dan password kelas.
         post: {
           tags: ['Progress'],
           summary: 'Perbarui Capaian Tahap Belajar',
-          description: 'Menandai suatu tahap pembelajaran (stepId) sebagai selesai bagi siswa login.',
+          description:
+            'Menandai suatu tahap pembelajaran (stepId) sebagai selesai secara berurutan bagi siswa login. Permintaan melewati tahap prasyarat akan ditolak dengan HTTP 403.',
           security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
@@ -531,7 +532,11 @@ Melakukan autentikasi menggunakan nama kelas dan password kelas.
                   type: 'object',
                   required: ['stepId'],
                   properties: {
-                    stepId: { type: 'string', example: 'm1-s1' },
+                    stepId: {
+                      type: 'string',
+                      enum: ['m1-s1', 'm1-s2', 'm1-s3', 'm1-s4', 'm2-s1', 'm2-s2', 'm2-s3', 'm2-s4'],
+                      example: 'm1-s1',
+                    },
                     completed: { type: 'boolean', default: true },
                     score: { type: 'number', minimum: 0, maximum: 100, example: 95 },
                     materiSectionId: { type: 'string', example: 'modul-1' },
@@ -546,6 +551,81 @@ Melakukan autentikasi menggunakan nama kelas dan password kelas.
             },
             '401': {
               description: 'Token login tidak valid atau belum login.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ErrorResponse' },
+                },
+              },
+            },
+            '403': {
+              description: 'Tahap masih terkunci karena materi/tahap prasyarat belum diselesaikan.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ErrorResponse' },
+                },
+              },
+            },
+            '422': {
+              description: 'Format data atau stepId tidak valid.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ErrorResponse' },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/v1/progress/sync': {
+        put: {
+          tags: ['Progress'],
+          summary: 'Sinkronisasi Progres Belajar',
+          description:
+            'Menyinkronkan capaian materi, simulasi, troubleshooting, dan kuis siswa ke server dengan validasi prasyarat berurutan.',
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    completedSteps: {
+                      type: 'array',
+                      items: { type: 'string' },
+                      example: ['m1-s1', 'm1-s2'],
+                    },
+                    materi: { type: 'object' },
+                    simulasi: { type: 'object' },
+                    troubleshoot: { type: 'object' },
+                    quiz: { type: 'object' },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Progres berhasil disinkronkan.',
+            },
+            '401': {
+              description: 'Token login tidak valid atau belum login.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ErrorResponse' },
+                },
+              },
+            },
+            '403': {
+              description: 'Tahap yang disinkronkan melompati materi/tahap prasyarat.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ErrorResponse' },
+                },
+              },
+            },
+            '422': {
+              description: 'Format data sinkronisasi tidak valid.',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/ErrorResponse' },

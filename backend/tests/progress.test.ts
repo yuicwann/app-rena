@@ -12,7 +12,7 @@ describe('Progress Module Unit Tests', () => {
   const mockPrisma = {} as any;
 
   beforeEach(() => {
-    repo = new ProgressRepository(mockPrisma);
+    repo = new ProgressRepository(mockPrisma, { persistToDisk: false });
     service = new ProgressService(repo);
     controller = new ProgressController(service);
   });
@@ -55,6 +55,7 @@ describe('Progress Module Unit Tests', () => {
 
   it('updates completed step, advances activeStep, and calculates percentage', async () => {
     const validUserId = 'student-uuid-456';
+    await service.resetProgress(validUserId);
 
     const updated = await service.recordStep(validUserId, {
       stepId: 'm1-s1',
@@ -65,6 +66,98 @@ describe('Progress Module Unit Tests', () => {
     expect(updated.completedSteps).toContain('m1-s1');
     expect(updated.activeStepId).toBe('m1-s2'); // advances to next step
     expect(updated.progressPercentage).toBeGreaterThan(0); // 1/8 = 13%
+  });
+
+  it('rejects out-of-order step completion with 403 FORBIDDEN', async () => {
+    const userId = 'student-skip-test-1';
+    await service.resetProgress(userId);
+
+    try {
+      await service.recordStep(userId, { stepId: 'm1-s2', completed: true });
+      expect(true).toBe(false);
+    } catch (err: unknown) {
+      expect(err).toBeInstanceOf(AppError);
+      const appErr = err as AppError;
+      expect(appErr.status).toBe(403);
+      expect(appErr.code).toBe('FORBIDDEN');
+      expect(appErr.message).toContain('m1-s1');
+    }
+
+    await service.recordStep(userId, { stepId: 'm1-s1', completed: true });
+
+    try {
+      await service.recordStep(userId, { stepId: 'm1-s4', completed: true });
+      expect(true).toBe(false);
+    } catch (err: unknown) {
+      expect(err).toBeInstanceOf(AppError);
+      const appErr = err as AppError;
+      expect(appErr.status).toBe(403);
+      expect(appErr.code).toBe('FORBIDDEN');
+      expect(appErr.message).toContain('m1-s2');
+    }
+  });
+
+  it('rejects unknown stepId with 422 VALIDATION_FAILED', async () => {
+    const userId = 'student-invalid-step';
+    await service.resetProgress(userId);
+
+    try {
+      await service.recordStep(userId, { stepId: 'm1-s99', completed: true });
+      expect(true).toBe(false);
+    } catch (err: unknown) {
+      expect(err).toBeInstanceOf(AppError);
+      const appErr = err as AppError;
+      expect(appErr.status).toBe(422);
+      expect(appErr.code).toBe('VALIDATION_FAILED');
+    }
+  });
+
+  it('allows full sequential progression from m1-s1 through m1-s4', async () => {
+    const userId = 'student-seq-1';
+    await service.resetProgress(userId);
+
+    await service.recordStep(userId, { stepId: 'm1-s1', completed: true });
+    await service.recordStep(userId, { stepId: 'm1-s2', completed: true });
+    await service.recordStep(userId, { stepId: 'm1-s3', completed: true });
+    const finalProg = await service.recordStep(userId, { stepId: 'm1-s4', completed: true });
+
+    expect(finalProg.completedSteps).toEqual(['m1-s1', 'm1-s2', 'm1-s3', 'm1-s4']);
+    expect(finalProg.activeStepId).toBe('m2-s1');
+    expect(finalProg.progressPercentage).toBe(50);
+  });
+
+  it('rejects out-of-order steps during syncProgress with 403 FORBIDDEN', async () => {
+    const userId = 'student-sync-skip';
+    await service.resetProgress(userId);
+
+    try {
+      await service.syncProgress(userId, { completedSteps: ['m1-s3'] });
+      expect(true).toBe(false);
+    } catch (err: unknown) {
+      expect(err).toBeInstanceOf(AppError);
+      const appErr = err as AppError;
+      expect(appErr.status).toBe(403);
+      expect(appErr.code).toBe('FORBIDDEN');
+      expect(appErr.message).toContain('m1-s1');
+    }
+  });
+
+  it('rejects un-completing an earlier step after dependent step is completed', async () => {
+    const userId = 'student-uncomplete-guard';
+    await service.resetProgress(userId);
+
+    await service.recordStep(userId, { stepId: 'm1-s1', completed: true });
+    await service.recordStep(userId, { stepId: 'm1-s2', completed: true });
+
+    try {
+      await service.recordStep(userId, { stepId: 'm1-s1', completed: false });
+      expect(true).toBe(false);
+    } catch (err: unknown) {
+      expect(err).toBeInstanceOf(AppError);
+      const appErr = err as AppError;
+      expect(appErr.status).toBe(403);
+      expect(appErr.code).toBe('FORBIDDEN');
+    }
   });
 
   it('controller blocks unauthenticated request without auth context', async () => {
@@ -85,6 +178,7 @@ describe('Progress Module Unit Tests', () => {
   });
 
   it('controller updates step successfully when student is authenticated', async () => {
+    await service.resetProgress('real-student-789');
     let responseData: any = null;
     let responseStatus: number = 0;
 

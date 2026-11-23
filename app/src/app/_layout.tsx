@@ -27,9 +27,18 @@ export default function RootLayout() {
         <Stack.Screen
           name="materi/tahap-1"
           options={{
-            animation: 'slide_from_right',
+            animation: 'none',
           }}
         />
+        <Stack.Screen
+          name="materi/tahap-2"
+          options={{
+            animation: 'none',
+          }}
+        />
+        <Stack.Screen name="materi/tahap-3" options={{ animation: 'none' }} />
+        <Stack.Screen name="materi/tahap-4" options={{ animation: 'none' }} />
+        <Stack.Screen name="materi/simulasi" options={{ animation: 'none' }} />
       </Stack>
     </SafeAreaProvider>
   );

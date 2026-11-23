@@ -32,5 +32,208 @@
       "history": []
     },
     "updatedAt": "2026-11-13T17:48:43.721Z"
+  },
+  "student-uuid-123": {
+    "userId": "student-uuid-123",
+    "completedSteps": [],
+    "activeStepId": "m1-s1",
+    "progressPercentage": 0,
+    "materi": {},
+    "simulasi": {
+      "runs": [],
+      "inspectedBlocks": []
+    },
+    "troubleshoot": {},
+    "quiz": {
+      "best": null,
+      "history": []
+    },
+    "updatedAt": "2026-11-20T16:08:51.462Z"
+  },
+  "student-uuid-456": {
+    "userId": "student-uuid-456",
+    "completedSteps": [
+      "m1-s1"
+    ],
+    "activeStepId": "m1-s2",
+    "progressPercentage": 13,
+    "materi": {},
+    "simulasi": {
+      "runs": [],
+      "inspectedBlocks": []
+    },
+    "troubleshoot": {},
+    "quiz": {
+      "best": null,
+      "history": []
+    },
+    "updatedAt": "2026-11-20T16:08:51.464Z"
+  },
+  "student-skip-test-1": {
+    "userId": "student-skip-test-1",
+    "completedSteps": [
+      "m1-s1"
+    ],
+    "activeStepId": "m1-s2",
+    "progressPercentage": 13,
+    "materi": {},
+    "simulasi": {
+      "runs": [],
+      "inspectedBlocks": []
+    },
+    "troubleshoot": {},
+    "quiz": {
+      "best": null,
+      "history": []
+    },
+    "updatedAt": "2026-11-20T16:08:51.466Z"
+  },
+  "student-invalid-step": {
+    "userId": "student-invalid-step",
+    "completedSteps": [],
+    "activeStepId": "m1-s1",
+    "progressPercentage": 0,
+    "materi": {},
+    "simulasi": {
+      "runs": [],
+      "inspectedBlocks": []
+    },
+    "troubleshoot": {},
+    "quiz": {
+      "best": null,
+      "history": []
+    },
+    "updatedAt": "2026-11-20T16:08:51.467Z"
+  },
+  "student-seq-1": {
+    "userId": "student-seq-1",
+    "completedSteps": [
+      "m1-s1",
+      "m1-s2",
+      "m1-s3",
+      "m1-s4"
+    ],
+    "activeStepId": "m2-s1",
+    "progressPercentage": 50,
+    "materi": {},
+    "simulasi": {
+      "runs": [],
+      "inspectedBlocks": []
+    },
+    "troubleshoot": {},
+    "quiz": {
+      "best": null,
+      "history": []
+    },
+    "updatedAt": "2026-11-20T16:08:51.470Z"
+  },
+  "student-sync-skip": {
+    "userId": "student-sync-skip",
+    "completedSteps": [],
+    "activeStepId": "m1-s1",
+    "progressPercentage": 0,
+    "materi": {},
+    "simulasi": {
+      "runs": [],
+      "inspectedBlocks": []
+    },
+    "troubleshoot": {},
+    "quiz": {
+      "best": null,
+      "history": []
+    },
+    "updatedAt": "2026-11-20T16:08:51.471Z"
+  },
+  "student-uncomplete-guard": {
+    "userId": "student-uncomplete-guard",
+    "completedSteps": [
+      "m1-s1",
+      "m1-s2"
+    ],
+    "activeStepId": "m1-s3",
+    "progressPercentage": 25,
+    "materi": {},
+    "simulasi": {
+      "runs": [],
+      "inspectedBlocks": []
+    },
+    "troubleshoot": {},
+    "quiz": {
+      "best": null,
+      "history": []
+    },
+    "updatedAt": "2026-11-20T16:08:51.474Z"
+  },
+  "real-student-789": {
+    "userId": "real-student-789",
+    "completedSteps": [
+      "m1-s1"
+    ],
+    "activeStepId": "m1-s2",
+    "progressPercentage": 13,
+    "materi": {},
+    "simulasi": {
+      "runs": [],
+      "inspectedBlocks": []
+    },
+    "troubleshoot": {},
+    "quiz": {
+      "best": null,
+      "history": []
+    },
+    "updatedAt": "2026-11-20T16:08:51.479Z"
+  },
+  "756b8682-88e8-4970-b0ff-af9e7bf7ba81": {
+    "userId": "756b8682-88e8-4970-b0ff-af9e7bf7ba81",
+    "completedSteps": [
+      "m1-s1",
+      "m1-s2",
+      "m1-s3",
+      "m1-s4"
+    ],
+    "activeStepId": "m2-s1",
+    "progressPercentage": 50,
+    "materi": {
+      "modul-1": {
+        "cardsSeen": [],
+        "completed": true,
+        "quickCheckPassedFirstTry": false
+      }
+    },
+    "simulasi": {
+      "runs": [
+        {
+          "mode": "AM",
+          "date": "2026-11-20T17:25:36.003Z"
+        },
+        {
+          "mode": "FM",
+          "date": "2026-11-20T17:25:58.972Z"
+        }
+      ],
+      "inspectedBlocks": []
+    },
+    "troubleshoot": {
+      "case-01": {
+        "solved": true,
+        "bestStars": 3,
+        "attempts": 29
+      },
+      "case-02": {
+        "solved": true,
+        "bestStars": 1,
+        "attempts": 5
+      },
+      "case-03": {
+        "solved": false,
+        "bestStars": 0,
+        "attempts": 10
+      }
+    },
+    "quiz": {
+      "best": null,
+      "history": []
+    },
+    "updatedAt": "2026-11-22T13:36:28.445Z"
   }
 }

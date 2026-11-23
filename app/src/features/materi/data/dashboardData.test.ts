@@ -1,6 +1,22 @@
-import { modulesData, defaultStudent } from './dashboardData';
+import { modulesData, materiTopics, defaultStudent } from './dashboardData';
 
 describe('Dashboard curriculum data integrity', () => {
+  it('structures Module 1 into Materi 1-4, Simulasi, Troubleshooting, and Evaluasi', () => {
+    expect(materiTopics).toHaveLength(4);
+    expect(materiTopics[3]).toMatchObject({
+      id: 'm1-s4',
+      topicNumber: 4,
+      title: 'Standar Frekuensi & Propagasi Gelombang AM',
+      route: '/materi/tahap-4',
+    });
+    expect(modulesData[0]?.steps.map((s) => s.type)).toEqual([
+      'material',
+      'practical',
+      'troubleshoot',
+      'quiz',
+    ]);
+    expect(modulesData[0]?.steps[0]?.topics).toHaveLength(4);
+  });
   it('validates default student structure', () => {
     expect(defaultStudent.name).toBe('Aris Pratama');
     expect(defaultStudent.progressPercentage).toBeGreaterThanOrEqual(0);

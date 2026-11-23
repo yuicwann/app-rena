@@ -1,4 +1,4 @@
-import { LearningModule, StudentProfile } from '../types/dashboard';
+import { LearningModule, MateriSubTopic, StudentProfile } from '../types/dashboard';
 
 export const defaultStudent: StudentProfile = {
   name: 'Aris Pratama',
@@ -8,13 +8,44 @@ export const defaultStudent: StudentProfile = {
   initials: 'AP',
 };
 
+export const materiTopics: MateriSubTopic[] = [
+  {
+    id: 'm1-s1',
+    topicNumber: 1,
+    title: 'Diagram Blok Penerima Radio (AM/FM)',
+    description: 'Alur sinyal penerima superheterodyne dari antena hingga speaker.',
+    route: '/materi/tahap-1',
+  },
+  {
+    id: 'm1-s2',
+    topicNumber: 2,
+    title: 'Konversi Frekuensi IF (455 kHz & 10,7 MHz)',
+    description: 'Proses pencampuran RF dengan osilator lokal di mixer menghasilkan frekuensi antara tetap.',
+    route: '/materi/tahap-2',
+  },
+  {
+    id: 'm1-s3',
+    topicNumber: 3,
+    title: 'Fungsi Komponen Limiter',
+    description: 'Pemangkasan derau amplitudo pada jalur FM dan alasan AM tidak memakai limiter.',
+    route: '/materi/tahap-3',
+  },
+  {
+    id: 'm1-s4',
+    topicNumber: 4,
+    title: 'Standar Frekuensi & Propagasi Gelombang AM',
+    description: 'Rentang frekuensi AM, spasi kanal 9 kHz, serta perambatan ground wave dan sky wave.',
+    route: '/materi/tahap-4',
+  },
+];
+
 export const modulesData: LearningModule[] = [
   {
     id: 'modul-1',
     moduleNumber: 1,
-    title: 'Dasar Sistem Penerima Radio & Resonansi LC',
+    title: 'Sistem Penerima Radio Superheterodyne AM & FM',
     description:
-      'Pelajari konsep perambatan gelombang radio, selektivitas frekuensi penalaan LC, dan rangkaian penerima superheterodyne dasar.',
+      'Pelajari teori penerima AM/FM, amati alur sinyal normal di simulasi, lacak gangguan, lalu kerjakan evaluasi.',
     status: 'in_progress',
     progressPercentage: 0,
     steps: [
@@ -23,41 +54,44 @@ export const modulesData: LearningModule[] = [
         stepNumber: 1,
         type: 'material',
         status: 'active',
-        title: 'Perjalanan Sinyal Radio & Blok Diagram',
-        description: 'Alur penerima superheterodyne FM/AM, fungsi limiter pemotong derau, dan detektor.',
+        title: 'Materi Konseptual Penerima Radio (4 Topik)',
+        description:
+          'Pelajari diagram blok AM/FM, konversi frekuensi IF, fungsi limiter, dan standar frekuensi AM.',
         buttonLabel: 'Buka Materi Ajar',
+        topics: materiTopics,
       },
       {
-        id: 'm1-s2',
+        id: 'm1-simulasi',
         stepNumber: 2,
-        type: 'quiz',
+        type: 'practical',
         status: 'locked',
-        title: 'Latihan Soal Resonansi LC',
-        description: 'Latihan perhitungan frekuensi resonansi LC dan respon filter frekuensi.',
-        conditionText: 'Syarat: Selesaikan Tahap 1 terlebih dahulu',
-        buttonLabel: 'Mulai Latihan Soal',
+        title: 'Simulasi Alur Sinyal Radio Normal',
+        description:
+          'Visualisasi real-time perjalanan sinyal dari Antena, Tuner, IF, Limiter, Detektor, hingga Penguat Audio.',
+        conditionText: 'Syarat: Selesaikan 4 topik Materi terlebih dahulu',
+        buttonLabel: 'Mulai Simulasi Sinyal',
       },
       {
-        id: 'm1-s3',
+        id: 'm1-troubleshoot',
         stepNumber: 3,
         type: 'troubleshoot',
         status: 'locked',
-        title: 'Studi Kasus Troubleshooting Gangguan Noise Siaran',
+        title: 'Studi Kasus Troubleshooting Radio',
         description:
-          'Analisis interferensi frekuensi berdekatan dan rasio sinyal terhadap derau (SNR).',
-        conditionText: 'Syarat: Selesaikan kuis Tahap 2 dengan nilai ≥ 70%',
+          'Ukur tegangan tiap blok pada diagram radio utuh dan temukan blok yang menjadi biang kerok kerusakan.',
+        conditionText: 'Syarat: Amati alur sinyal normal di Simulasi terlebih dahulu',
         buttonLabel: 'Mulai Kasus Troubleshooting',
       },
       {
-        id: 'm1-s4',
+        id: 'm1-evaluasi',
         stepNumber: 4,
-        type: 'practical',
+        type: 'quiz',
         status: 'locked',
-        title: 'Simulasi Virtual Osiloskop & Rangkaian LC',
+        title: 'Evaluasi Pemahaman (Kuis Pilihan Ganda)',
         description:
-          'Eksperimen virtual osiloskop, mengamati kurva respon frekuensi dan resonansi.',
-        conditionText: 'Terbuka setelah Tahap 3 diselesaikan',
-        buttonLabel: 'Mulai Simulasi Osiloskop',
+          'Uji pemahaman materi dan simulasi dengan penilaian otomatis serta pembahasan jawaban.',
+        conditionText: 'Syarat: Selesaikan Tahap 3 (Troubleshooting) terlebih dahulu',
+        buttonLabel: 'Mulai Kuis Evaluasi',
       },
     ],
   },

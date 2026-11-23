@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, Platform } from 'react-native';
 import Svg, {
   Defs,
   Marker,
@@ -8,24 +8,23 @@ import Svg, {
   Rect,
   Text as SvgText,
   G,
-  Circle,
 } from 'react-native-svg';
 import { DIAGRAM_NODES, NODE_WIDTH, NODE_HEIGHT } from './tahap1Data';
 
 interface BlockDiagramSvgProps {
   activeIndex: number;
   onSelectNode: (index: number) => void;
-  pulsePos: { x: number; y: number };
 }
 
 export function BlockDiagramSvg({
   activeIndex,
   onSelectNode,
-  pulsePos,
 }: BlockDiagramSvgProps) {
+  // React Native Web replaces button-role SVG groups with invalid HTML buttons.
+  const nodeRole = Platform.OS === 'web' ? undefined : 'button';
   return (
     <View style={styles.container}>
-      <Svg viewBox="0 0 360 170" style={styles.svg}>
+      <Svg viewBox="0 0 360 170" style={styles.svg} fontFamily="sans-serif">
         <Defs>
           <Marker
             id="ar"
@@ -83,28 +82,74 @@ export function BlockDiagramSvg({
         {/* 7 Diagram Nodes */}
         {DIAGRAM_NODES.map((n, i) => {
           const isActive = i === activeIndex;
-          const isDone = i < activeIndex;
+
+          if (n.id === 'af') {
+            return (
+              <G
+                key={n.id}
+                transform={`translate(${n.x}, ${n.y})`}
+                onPress={() => onSelectNode(i)}
+                accessibilityRole={nodeRole}
+                accessibilityLabel={`Pilih blok ${n.t}`}
+                accessibilityState={{ selected: isActive }}
+              >
+                {/* Keep the full node tappable without a visible card. */}
+                <Rect width={NODE_WIDTH} height={NODE_HEIGHT} fill="transparent" />
+                <SvgPath
+                  d="M19 14 L38 4 Q42 2 42 6 V34 Q42 38 38 36 L19 26 Z"
+                  fill="#ffc800"
+                  stroke={isActive ? '#c76a00' : '#e8920b'}
+                  strokeWidth={isActive ? 2.5 : 2}
+                  strokeLinejoin="round"
+                />
+                <Rect
+                  x="8"
+                  y="14"
+                  width="13"
+                  height="12"
+                  rx="3"
+                  fill="#2fb8ff"
+                  stroke="#087eb8"
+                  strokeWidth="2"
+                />
+                <SvgPath
+                  d="M26 14 L36 9"
+                  stroke="#fff3ac"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+                <SvgPath
+                  d="M37 16 V30"
+                  stroke="#ed9700"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+                <SvgPath
+                  d="M49 13 Q56 20 49 27"
+                  fill="none"
+                  stroke="#2fb8ff"
+                  strokeWidth={isActive ? 3.5 : 3}
+                  strokeLinecap="round"
+                />
+                <SvgPath
+                  d="M57 7 Q70 20 57 33"
+                  fill="none"
+                  stroke="#58cc02"
+                  strokeWidth={isActive ? 3.5 : 3}
+                  strokeLinecap="round"
+                />
+              </G>
+            );
+          }
 
           return (
             <G
               key={n.id}
-              opacity={isActive ? 1 : isDone ? 0.95 : 0.65}
               onPress={() => onSelectNode(i)}
+              accessibilityRole={nodeRole}
+              accessibilityLabel={`Pilih blok ${n.t}`}
+              accessibilityState={{ selected: isActive }}
             >
-              {/* Active glow outline */}
-              {isActive && (
-                <Rect
-                  x={n.x - 3}
-                  y={n.y - 3}
-                  width={NODE_WIDTH + 6}
-                  height={NODE_HEIGHT + 6}
-                  rx="13"
-                  fill="none"
-                  stroke="#2fb8ff"
-                  strokeWidth="2.5"
-                />
-              )}
-
               {/* Node Card Rectangle */}
               <Rect
                 x={n.x}
@@ -112,7 +157,9 @@ export function BlockDiagramSvg({
                 width={NODE_WIDTH}
                 height={NODE_HEIGHT}
                 rx="10"
-                fill={n.fill}
+                fill={isActive ? '#d7ffb8' : '#f5f3f3'}
+                stroke={isActive ? '#246303' : '#777777'}
+                strokeWidth={isActive ? 2 : 1}
               />
 
               {/* Node Title */}
@@ -122,7 +169,7 @@ export function BlockDiagramSvg({
                 fontSize="8.5"
                 fontWeight="900"
                 textAnchor="middle"
-                fill={n.tc}
+                fill={isActive ? '#246303' : '#1b1c1c'}
               >
                 {n.t}
               </SvgText>
@@ -134,23 +181,13 @@ export function BlockDiagramSvg({
                 fontSize="7"
                 fontWeight="700"
                 textAnchor="middle"
-                fill={n.sc}
+                fill="#4b4b4b"
               >
                 {n.s}
               </SvgText>
             </G>
           );
         })}
-
-        {/* Animated Signal Tracker Pulse */}
-        <Circle
-          cx={pulsePos.x}
-          cy={pulsePos.y}
-          r="7"
-          fill="#ffc800"
-          stroke="#ffffff"
-          strokeWidth="2.5"
-        />
       </Svg>
     </View>
   );
@@ -159,11 +196,10 @@ export function BlockDiagramSvg({
 const styles = StyleSheet.create({
   container: {
     width: '100%',
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 8,
-    borderWidth: 1,
-    borderColor: '#e5e5e5',
+    paddingVertical: 4,
+    paddingHorizontal: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   svg: {
     width: '100%',

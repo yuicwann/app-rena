@@ -2,6 +2,14 @@ export type StepStatus = 'completed' | 'active' | 'locked';
 
 export type StepType = 'material' | 'quiz' | 'troubleshoot' | 'practical';
 
+export interface MateriSubTopic {
+  id: string;
+  topicNumber: number;
+  title: string;
+  description: string;
+  route: '/materi/tahap-1' | '/materi/tahap-2' | '/materi/tahap-3' | '/materi/tahap-4';
+}
+
 export interface TimelineStepItem {
   id: string;
   stepNumber: number;
@@ -12,6 +20,7 @@ export interface TimelineStepItem {
   score?: number;
   conditionText?: string;
   buttonLabel?: string;
+  topics?: MateriSubTopic[];
 }
 
 export interface LearningModule {

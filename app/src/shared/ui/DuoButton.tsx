@@ -11,6 +11,14 @@ import {
 } from 'react-native';
 import { tokens } from '@/shared/theme/tokens';
 
+const DEFAULT_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 } as const;
+const DEFAULT_PRESS_RETENTION_OFFSET = {
+  top: 80,
+  bottom: 80,
+  left: 60,
+  right: 60,
+} as const;
+
 export interface DuoButtonProps {
   label: string;
   onPress: () => void;
@@ -18,6 +26,8 @@ export interface DuoButtonProps {
   size?: 'small' | 'medium' | 'large';
   disabled?: boolean;
   loading?: boolean;
+  cancelable?: boolean;
+  blockNativeResponder?: boolean;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
   icon?: React.ReactNode;
@@ -31,6 +41,8 @@ export function DuoButton({
   size = 'large',
   disabled = false,
   loading = false,
+  cancelable,
+  blockNativeResponder,
   style,
   textStyle,
   icon,
@@ -42,6 +54,10 @@ export function DuoButton({
     <Pressable
       onPress={isInteractive ? onPress : undefined}
       disabled={!isInteractive}
+      hitSlop={DEFAULT_HIT_SLOP}
+      pressRetentionOffset={DEFAULT_PRESS_RETENTION_OFFSET}
+      cancelable={cancelable}
+      blockNativeResponder={blockNativeResponder}
       accessible={true}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
@@ -49,31 +65,44 @@ export function DuoButton({
         styles.base,
         styles[variant],
         styles[size],
-        pressed && styles.pressed,
-        pressed && variant === 'green' && styles.greenPressed,
-        pressed && variant === 'white' && styles.whitePressed,
+        pressed && isInteractive && styles.pressed,
         disabled && styles.disabled,
         style,
       ]}
     >
-      {loading ? (
-        <ActivityIndicator color={variant === 'white' ? tokens.colors.primary : '#FFFFFF'} />
-      ) : (
-        <View style={styles.contentRow}>
-          {icon && <View style={styles.iconContainer}>{icon}</View>}
-          <Text
+      {({ pressed }) =>
+        loading ? (
+          <ActivityIndicator
+            color={
+              variant === 'white' || variant === 'outline'
+                ? '#2B6C00'
+                : variant === 'accent'
+                ? '#3A2E00'
+                : '#FFFFFF'
+            }
+          />
+        ) : (
+          <View
             style={[
-              styles.baseText,
-              styles[`${variant}Text` as keyof typeof styles],
-              styles[`${size}Text` as keyof typeof styles],
-              disabled && styles.disabledText,
-              textStyle,
+              styles.contentRow,
+              pressed && isInteractive && styles.contentPressed,
             ]}
           >
-            {label}
-          </Text>
-        </View>
-      )}
+            {icon && <View style={styles.iconContainer}>{icon}</View>}
+            <Text
+              style={[
+                styles.baseText,
+                styles[`${variant}Text` as keyof typeof styles],
+                styles[`${size}Text` as keyof typeof styles],
+                disabled && styles.disabledText,
+                textStyle,
+              ]}
+            >
+              {label}
+            </Text>
+          </View>
+        )
+      }
     </Pressable>
   );
 }
@@ -90,6 +119,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: tokens.spacing.xs,
+  },
+  contentPressed: {
+    transform: [{ translateY: 1 }],
   },
   iconContainer: {
     marginRight: 2,
@@ -130,8 +162,8 @@ const styles = StyleSheet.create({
   },
   // Sizes
   small: {
-    minHeight: 36,
-    paddingVertical: 6,
+    minHeight: 44,
+    paddingVertical: 8,
     paddingHorizontal: tokens.spacing.md,
   },
   medium: {
@@ -146,13 +178,7 @@ const styles = StyleSheet.create({
   },
   // Press States
   pressed: {
-    transform: [{ translateY: 2 }],
-  },
-  greenPressed: {
-    borderBottomWidth: 2,
-  },
-  whitePressed: {
-    borderBottomWidth: 1,
+    opacity: 0.88,
   },
   disabled: {
     backgroundColor: '#E5E7EB',
@@ -178,7 +204,7 @@ const styles = StyleSheet.create({
     color: '#3A2E00',
   },
   outlineText: {
-    color: tokens.colors.primary,
+    color: '#2B6C00',
   },
   dangerText: {
     color: '#FFFFFF',

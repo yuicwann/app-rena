@@ -1,19 +1,22 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { PrismaClient } from '../../db/client';
-import { UserProgressData, UpdateStepInput, SyncProgressInput } from './progress.types';
-
-const TOTAL_STEPS = 8;
+import { STEP_ORDER, UserProgressData } from './progress.types';
 
 export class ProgressRepository {
   // Penyimpanan in-memory per userId dengan sinkronisasi persisten ke disk
   private memoryStore = new Map<string, UserProgressData>();
   private filePath: string;
 
-  constructor(private prisma: PrismaClient) {
+  constructor(
+    private prisma: PrismaClient,
+    private options: { persistToDisk?: boolean } = { persistToDisk: true }
+  ) {
     const dataDir = path.resolve(process.cwd(), 'data');
     this.filePath = path.resolve(dataDir, 'progress-store.json');
-    this.loadFromDisk();
+    if (this.options.persistToDisk !== false) {
+      this.loadFromDisk();
+    }
   }
 
   private loadFromDisk() {
@@ -33,6 +36,9 @@ export class ProgressRepository {
   }
 
   private saveToDisk() {
+    if (this.options.persistToDisk === false) {
+      return;
+    }
     try {
       const dir = path.dirname(this.filePath);
       if (!fs.existsSync(dir)) {
@@ -49,7 +55,7 @@ export class ProgressRepository {
     return {
       userId,
       completedSteps: [],
-      activeStepId: 'm1-s1',
+      activeStepId: STEP_ORDER[0],
       progressPercentage: 0,
       materi: {},
       simulasi: {
@@ -77,108 +83,14 @@ export class ProgressRepository {
     return defaultProg;
   }
 
-  async updateStep(userId: string, input: UpdateStepInput): Promise<UserProgressData> {
-    const current = await this.findByUserId(userId);
-
-    const isCompleted = input.completed ?? true;
-    let completedSteps = [...current.completedSteps];
-
-    if (isCompleted && !completedSteps.includes(input.stepId)) {
-      completedSteps.push(input.stepId);
-    } else if (!isCompleted && completedSteps.includes(input.stepId)) {
-      completedSteps = completedSteps.filter((id) => id !== input.stepId);
-    }
-
-    // Hitung persentase progres secara dinamis
-    const progressPercentage = Math.min(
-      100,
-      Math.round((completedSteps.length / TOTAL_STEPS) * 100)
-    );
-
-    // Tentukan activeStepId berikutnya
-    const stepOrder = ['m1-s1', 'm1-s2', 'm1-s3', 'm1-s4', 'm2-s1', 'm2-s2', 'm2-s3', 'm2-s4'];
-    let nextActiveStep = current.activeStepId;
-    const currentIdx = stepOrder.indexOf(input.stepId);
-    if (isCompleted && currentIdx >= 0 && currentIdx < stepOrder.length - 1) {
-      const candidateNext = stepOrder[currentIdx + 1];
-      if (candidateNext) {
-        nextActiveStep = candidateNext;
-      }
-    }
-
-    const updatedMateri = { ...current.materi };
-    if (input.materiSectionId) {
-      const section = updatedMateri[input.materiSectionId] || {
-        cardsSeen: [],
-        completed: false,
-        quickCheckPassedFirstTry: false,
-      };
-      updatedMateri[input.materiSectionId] = {
-        ...section,
-        completed: isCompleted,
-      };
-    }
-
-    const updatedProgress: UserProgressData = {
-      ...current,
-      completedSteps,
-      activeStepId: nextActiveStep,
-      progressPercentage,
-      materi: updatedMateri,
-      updatedAt: new Date().toISOString(),
-    };
-
-    this.memoryStore.set(userId, updatedProgress);
+  async save(userId: string, progress: UserProgressData): Promise<UserProgressData> {
+    this.memoryStore.set(userId, progress);
     this.saveToDisk();
-    return updatedProgress;
-  }
-
-  async sync(userId: string, input: SyncProgressInput): Promise<UserProgressData> {
-    const current = await this.findByUserId(userId);
-
-    const mergedCompleted = Array.from(
-      new Set([...current.completedSteps, ...(input.completedSteps || [])])
-    );
-
-    const percentage = input.progressPercentage !== undefined
-      ? input.progressPercentage
-      : Math.min(100, Math.round((mergedCompleted.length / TOTAL_STEPS) * 100));
-
-    const synced: UserProgressData = {
-      ...current,
-      completedSteps: mergedCompleted,
-      activeStepId: input.activeStepId || current.activeStepId,
-      progressPercentage: percentage,
-      materi: {
-        ...current.materi,
-        ...(input.materi || {}),
-      },
-      simulasi: {
-        runs: [...current.simulasi.runs, ...(input.simulasi?.runs || [])],
-        inspectedBlocks: Array.from(
-          new Set([...current.simulasi.inspectedBlocks, ...(input.simulasi?.inspectedBlocks || [])])
-        ),
-      },
-      troubleshoot: {
-        ...current.troubleshoot,
-        ...(input.troubleshoot || {}),
-      },
-      quiz: {
-        best: input.quiz?.best !== undefined ? input.quiz.best : current.quiz.best,
-        history: [...current.quiz.history, ...(input.quiz?.history || [])],
-      },
-      updatedAt: new Date().toISOString(),
-    };
-
-    this.memoryStore.set(userId, synced);
-    this.saveToDisk();
-    return synced;
+    return progress;
   }
 
   async reset(userId: string): Promise<UserProgressData> {
     const defaultProg = this.createDefaultProgress(userId);
-    this.memoryStore.set(userId, defaultProg);
-    this.saveToDisk();
-    return defaultProg;
+    return this.save(userId, defaultProg);
   }
 }

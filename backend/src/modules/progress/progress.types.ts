@@ -1,31 +1,53 @@
+export const STEP_ORDER = [
+  'm1-s1',
+  'm1-s2',
+  'm1-s3',
+  'm1-s4',
+  'm2-s1',
+  'm2-s2',
+  'm2-s3',
+  'm2-s4',
+] as const;
+
+export type StepId = (typeof STEP_ORDER)[number];
+export const TOTAL_STEPS = STEP_ORDER.length;
+
+export interface MateriSectionProgress {
+  cardsSeen: string[];
+  completed: boolean;
+  quickCheckPassedFirstTry: boolean;
+}
+
+export interface SimulasiRun {
+  mode: 'AM' | 'FM';
+  date: string;
+}
+
+export interface TroubleshootCaseProgress {
+  solved: boolean;
+  bestStars: 0 | 1 | 2 | 3;
+  attempts: number;
+}
+
+export interface QuizHistoryEntry {
+  date: string;
+  score: number;
+}
+
 export interface UserProgressData {
   userId: string;
   completedSteps: string[];
   activeStepId: string;
   progressPercentage: number;
-  materi: Record<
-    string,
-    {
-      cardsSeen: string[];
-      completed: boolean;
-      quickCheckPassedFirstTry: boolean;
-    }
-  >;
+  materi: Record<string, MateriSectionProgress>;
   simulasi: {
-    runs: { mode: 'AM' | 'FM'; date: string }[];
+    runs: SimulasiRun[];
     inspectedBlocks: string[];
   };
-  troubleshoot: Record<
-    string,
-    {
-      solved: boolean;
-      bestStars: 0 | 1 | 2 | 3;
-      attempts: number;
-    }
-  >;
+  troubleshoot: Record<string, TroubleshootCaseProgress>;
   quiz: {
     best: number | null;
-    history: { date: string; score: number }[];
+    history: QuizHistoryEntry[];
   };
   updatedAt: string;
 }
@@ -41,8 +63,14 @@ export interface SyncProgressInput {
   completedSteps?: string[];
   activeStepId?: string;
   progressPercentage?: number;
-  materi?: Record<string, any>;
-  simulasi?: Record<string, any>;
-  troubleshoot?: Record<string, any>;
-  quiz?: Record<string, any>;
+  materi?: Record<string, MateriSectionProgress>;
+  simulasi?: {
+    runs?: SimulasiRun[];
+    inspectedBlocks?: string[];
+  };
+  troubleshoot?: Record<string, TroubleshootCaseProgress>;
+  quiz?: {
+    best?: number | null;
+    history?: QuizHistoryEntry[];
+  };
 }

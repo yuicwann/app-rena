@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
 import { DuoAlert } from '@/shared/ui/DuoAlert';
+import { useCorrectAnswerSfx, useWrongAnswerSfx } from '@/shared/lib/useWrongAnswerSfx';
 import { QUICK_CHECK_DATA } from './tahap1Data';
 
 interface QuickCheckSectionProps {
@@ -17,6 +18,8 @@ export function QuickCheckSection({
 }: QuickCheckSectionProps) {
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState<boolean>(isAlreadyCompleted);
+  const playWrongSfx = useWrongAnswerSfx();
+  const playCorrectSfx = useCorrectAnswerSfx();
 
   const isAnswerCorrect = selectedOption === QUICK_CHECK_DATA.correctIndex || isAlreadyCompleted;
 
@@ -24,7 +27,10 @@ export function QuickCheckSection({
     setSelectedOption(idx);
     setHasSubmitted(true);
     if (idx === QUICK_CHECK_DATA.correctIndex) {
+      playCorrectSfx();
       onAnswerCorrect();
+    } else {
+      playWrongSfx();
     }
   };
 

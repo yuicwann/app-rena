@@ -11,6 +11,9 @@ export interface TimelineStepRowProps {
   isLast: boolean;
   onPressAction?: () => void;
   isGuestLocked?: boolean;
+  completedTopicIds?: readonly string[];
+  nextTopicId?: string;
+  onSelectTopic?: (topicIndex: number) => void;
 }
 
 export function TimelineStepRow({
@@ -18,6 +21,9 @@ export function TimelineStepRow({
   isLast,
   onPressAction,
   isGuestLocked = false,
+  completedTopicIds,
+  nextTopicId,
+  onSelectTopic,
 }: TimelineStepRowProps) {
   // If current step is completed and not guest-locked, connector is green; otherwise gray
   const isConnectorGreen = !isGuestLocked && step.status === 'completed';
@@ -39,6 +45,9 @@ export function TimelineStepRow({
         step={step}
         onPressAction={onPressAction}
         isGuestLocked={isGuestLocked}
+        completedTopicIds={completedTopicIds}
+        nextTopicId={nextTopicId}
+        onSelectTopic={onSelectTopic}
       />
     </View>
   );

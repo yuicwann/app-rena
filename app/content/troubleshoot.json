@@ -58,6 +58,181 @@
           "AMP": "Penguat audio bekerja normal dengan memperkuat suara desis yang masuk."
         }
       }
+    },
+    {
+      "id": "case-02",
+      "difficulty": 1,
+      "mode": "FM",
+      "title": "Kasus 2",
+      "symptom": "Sinyal stasiun tertangkap dan detektor mengeluarkan audio lemah, tapi speaker bisu.",
+      "culprit": "AMP",
+      "readings": {
+        "ANT": {
+          "status": "NORMAL",
+          "text": "Sinyal RF normal",
+          "voltage": "≈ 0,6 mVpp",
+          "scope": "rf-normal"
+        },
+        "TUN": {
+          "status": "NORMAL",
+          "text": "Sinyal IF 10,7 MHz normal",
+          "voltage": "≈ 4 mVpp",
+          "scope": "if-normal"
+        },
+        "IF": {
+          "status": "NORMAL",
+          "text": "Keluaran IF kuat dan stabil",
+          "voltage": "≈ 0,8 Vpp",
+          "scope": "if-amplified"
+        },
+        "LIM": {
+          "status": "NORMAL",
+          "text": "Amplitudo rata bebas noise",
+          "voltage": "≈ 1,2 Vpp",
+          "scope": "fm-limited"
+        },
+        "DET": {
+          "status": "NORMAL",
+          "text": "Sinyal audio keluar normal",
+          "voltage": "≈ 0,3 Vpp audio",
+          "scope": "audio-normal"
+        },
+        "AMP": {
+          "status": "LOST",
+          "text": "Sinyal hilang di keluaran",
+          "voltage": "0 V (tidak ada suara)",
+          "scope": "flat-zero"
+        }
+      },
+      "hints": [
+        "Sinyal mulai dari Antena hingga Detektor terlihat baik-baik saja.",
+        "Coba ukur titik terakhir sebelum speaker untuk memastikan apakah suara diperkuat."
+      ],
+      "explanation": {
+        "why": "Penguat audio mengalami kerusakan (catu daya putus atau IC amplifier mati) sehingga sinyal audio dari detektor tidak sampai ke speaker.",
+        "rule": "Blok rusak adalah blok pertama yang keluarannya abnormal padahal masukannya normal.",
+        "wrongBlocksNote": {
+          "DET": "Detektor masih menghasilkan sinyal audio normal sekitar 0,3 Vpp.",
+          "TUN": "Tuner dan osilator lokal bekerja normal mengonversi stasiun ke IF 10,7 MHz."
+        }
+      }
+    },
+    {
+      "id": "case-03",
+      "difficulty": 2,
+      "mode": "FM",
+      "title": "Kasus 3",
+      "symptom": "Siaran FM terdengar kasar dan kemresek setiap ada gangguan kelistrikan.",
+      "culprit": "LIM",
+      "readings": {
+        "ANT": {
+          "status": "NORMAL",
+          "text": "Sinyal RF normal dengan gangguan luar",
+          "voltage": "≈ 0,5 mVpp",
+          "scope": "rf-noisy"
+        },
+        "TUN": {
+          "status": "NORMAL",
+          "text": "Sinyal IF 10,7 MHz normal",
+          "voltage": "≈ 3,5 mVpp",
+          "scope": "if-normal"
+        },
+        "IF": {
+          "status": "NORMAL",
+          "text": "Penguatan IF 10,7 MHz normal",
+          "voltage": "≈ 0,7 Vpp",
+          "scope": "if-amplified"
+        },
+        "LIM": {
+          "status": "UNEVEN_AMPLITUDE",
+          "text": "Amplitudo gagal dipotong, lonjakan noise lolos",
+          "voltage": "≈ 0,6-1,8 Vpp acak",
+          "scope": "fm-unclipped"
+        },
+        "DET": {
+          "status": "DISTORTED",
+          "text": "Audio bercampur derau amplitudo",
+          "voltage": "≈ 0,35 Vpp kasar",
+          "scope": "audio-distorted"
+        },
+        "AMP": {
+          "status": "DISTORTED",
+          "text": "Suara kasar dan kemresek di speaker",
+          "voltage": "≈ 2,4 Vpp kasar",
+          "scope": "audio-loud-distorted"
+        }
+      },
+      "hints": [
+        "Siaran tetap terdengar, berarti Antena, Tuner, dan IF bekerja.",
+        "Pada radio FM, blok mana yang bertugas meratakan lonjakan amplitudo sebelum Detektor?"
+      ],
+      "explanation": {
+        "why": "Rangkaian Limiter tidak memotong lonjakan amplitudo noise sehingga variasi amplitudo ikut terdemodulasi oleh detektor FM.",
+        "rule": "Pada jalur FM, Limiter menjaga amplitudo konstan sebelum masuk ke detektor FM.",
+        "wrongBlocksNote": {
+          "IF": "Penguat IF bekerja normal memperkuat sinyal 10,7 MHz.",
+          "DET": "Detektor hanya mendemodulasi sinyal yang masih berfluktuasi dari keluaran Limiter."
+        }
+      }
+    },
+    {
+      "id": "case-04",
+      "difficulty": 2,
+      "mode": "AM",
+      "title": "Kasus 4",
+      "symptom": "Siaran AM tertangkap, tapi suara pelan, pecah, dan sember.",
+      "culprit": "DET",
+      "readings": {
+        "ANT": {
+          "status": "NORMAL",
+          "text": "Sinyal RF AM normal",
+          "voltage": "≈ 1,4 mVpp",
+          "scope": "rf-normal"
+        },
+        "TUN": {
+          "status": "NORMAL",
+          "text": "Konversi IF 455 kHz normal",
+          "voltage": "≈ 12 mVpp",
+          "scope": "if-normal"
+        },
+        "IF": {
+          "status": "NORMAL",
+          "text": "Sinyal IF 455 kHz kuat dan mulus",
+          "voltage": "≈ 0,5 Vpp",
+          "scope": "if-amplified"
+        },
+        "LIM": {
+          "status": "BYPASS",
+          "text": "Dilewati pada mode AM",
+          "voltage": "0 V (bypass AM)",
+          "scope": "flat-zero"
+        },
+        "DET": {
+          "status": "DISTORTED",
+          "text": "Selubung audio cacat dan terpotong",
+          "voltage": "≈ 0,08 Vpp cacat",
+          "scope": "audio-distorted"
+        },
+        "AMP": {
+          "status": "DISTORTED",
+          "text": "Menguatkan sinyal audio yang sudah sember",
+          "voltage": "≈ 0,9 Vpp sember",
+          "scope": "audio-loud-distorted"
+        }
+      },
+      "hints": [
+        "Sinyal IF 455 kHz masih mulus dan kuat sebelum masuk ke tahap demodulasi.",
+        "Cek blok yang bertugas menyearahkan selubung modulasi AM menjadi sinyal audio."
+      ],
+      "explanation": {
+        "why": "Dioda Detektor AM bocor sehingga penyearahan selubung modulasi AM terpotong sebelah dan suara menjadi pelan serta sember.",
+        "rule": "Blok rusak adalah blok pertama yang keluarannya cacat padahal sinyal masukannya dari Penguat IF masih normal.",
+        "wrongBlocksNote": {
+          "IF": "Penguat IF 455 kHz mengeluarkan sinyal modulasi AM yang masih mulus.",
+          "LIM": "Pada jalur radio AM, blok Limiter memang dilewati karena informasi berada pada amplitudo.",
+          "AMP": "Penguat audio hanya memperbesar sinyal yang memang sudah cacat dari Detektor."
+        }
+      }
     }
   ]
 }

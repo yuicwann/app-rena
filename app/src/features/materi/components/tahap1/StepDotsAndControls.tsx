@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Text } from '@/shared/ui/Text';
 import { DIAGRAM_NODES } from './tahap1Data';
 
 interface StepDotsAndControlsProps {
@@ -50,16 +49,14 @@ export function StepDotsAndControls({
           pressed && styles.buttonPressed,
         ]}
         accessibilityRole="button"
-        accessibilityLabel={isAutoPlaying ? 'Jeda otomatis' : 'Putar otomatis'}
+        accessibilityLabel={isAutoPlaying ? 'Jeda' : 'Lanjutkan'}
       >
         <Ionicons
           name={isAutoPlaying ? 'pause' : 'play'}
-          size={14}
+          size={22}
           color="#ffffff"
+          accessible={false}
         />
-        <Text style={styles.autoButtonText}>
-          {isAutoPlaying ? 'Otomatis' : 'Putar'}
-        </Text>
       </Pressable>
     </View>
   );
@@ -92,12 +89,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#a5ed6e',
   },
   autoButton: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 9999,
+    justifyContent: 'center',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
   },
   autoButtonActive: {
     backgroundColor: '#2fb8ff',
@@ -109,11 +105,6 @@ const styles = StyleSheet.create({
   },
   autoButtonPaused: {
     backgroundColor: '#777777',
-  },
-  autoButtonText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#ffffff',
   },
   buttonPressed: {
     transform: [{ scale: 0.96 }],

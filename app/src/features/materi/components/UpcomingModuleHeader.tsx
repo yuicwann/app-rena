@@ -15,9 +15,9 @@ export function UpcomingModuleHeader({ module }: UpcomingModuleHeaderProps) {
     <DuoCard variant="default" style={styles.card}>
       <View style={styles.headerRow}>
         <View style={styles.tagWrapper}>
-          <Ionicons name="lock-closed" size={12} color={tokens.colors.textDisabled} />
+          <Ionicons name="lock-closed" size={12} color="#526049" />
           <Text style={styles.moduleTag}>
-            MODUL {module.moduleNumber} • BERIKUTNYA
+            MODUL {module.moduleNumber} : BERIKUTNYA
           </Text>
         </View>
         <Text style={styles.stepCountText}>
@@ -58,23 +58,23 @@ const styles = StyleSheet.create({
   moduleTag: {
     fontSize: 11,
     fontWeight: '800',
-    color: tokens.colors.textDisabled,
-    letterSpacing: 0.5,
+    color: '#526049',
+    letterSpacing: 0.4,
   },
   stepCountText: {
     fontSize: 11,
     fontWeight: '700',
-    color: tokens.colors.textDisabled,
+    color: '#526049',
   },
   title: {
     fontSize: 15,
     fontWeight: '800',
     lineHeight: 21,
-    color: tokens.colors.textMuted,
+    color: '#4B4B4B',
   },
   description: {
     fontSize: 12,
     lineHeight: 17,
-    color: tokens.colors.textDisabled,
+    color: '#526049',
   },
 });

@@ -51,3 +51,14 @@ export const refreshReusedError = (
   message = 'Terdeteksi penggunaan ulang refresh token. Sesi telah dicabut.'
 ) => new AppError('REFRESH_REUSED', 401, message);
 
+export const forbiddenError = (message: string, details?: unknown) =>
+  new AppError('FORBIDDEN', 403, message, details);
+
+export const stepLockedError = (stepId: string, requiredStepId: string) =>
+  new AppError(
+    'FORBIDDEN',
+    403,
+    `Tahap "${stepId}" masih terkunci. Selesaikan "${requiredStepId}" terlebih dahulu.`,
+    { stepId, requiredStepId }
+  );
+

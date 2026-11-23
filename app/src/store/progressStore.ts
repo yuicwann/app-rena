@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { appStorage } from './storage';
 import { CURRENT_SCHEMA_VERSION, migrateState } from './migrations';
-import { progressApi, getApiErrorMessage } from '@/shared/api';
+import { ApiError, progressApi, getApiErrorMessage, type ServerProgressData } from '@/shared/api';
 import { useAuthStore } from './authStore';
 
 export interface ProgressState {
@@ -64,6 +64,95 @@ export interface ProgressState {
 const TOTAL_STEPS = 8;
 const STEP_ORDER = ['m1-s1', 'm1-s2', 'm1-s3', 'm1-s4', 'm2-s1', 'm2-s2', 'm2-s3', 'm2-s4'];
 
+function getContiguousCompletedSteps(steps: readonly string[]): string[] {
+  const stepSet = new Set(steps);
+  const contiguous: string[] = [];
+  for (const id of STEP_ORDER) {
+    if (!stepSet.has(id)) break;
+    contiguous.push(id);
+  }
+  return contiguous;
+}
+
+function canRecord(userId: string | null) {
+  const auth = useAuthStore.getState();
+  return !auth.isGuest && !!auth.tokens?.accessToken && !!auth.user?.id && auth.user.id === userId;
+}
+
+function syncActivityToServer(state: ProgressState) {
+  const auth = useAuthStore.getState();
+  const token = auth.tokens?.sessionToken || auth.tokens?.accessToken;
+  if (!token || !canRecord(state.userId)) return;
+
+  const troubleshootPayload: Record<
+    string,
+    { solved: boolean; bestStars: 0 | 1 | 2 | 3; attempts: number }
+  > = {};
+  for (const [caseId, entry] of Object.entries(state.troubleshoot)) {
+    troubleshootPayload[caseId] = {
+      solved: entry.solved,
+      bestStars: entry.bestStars,
+      attempts: entry.attempts,
+    };
+  }
+
+  void progressApi
+    .syncProgress(token, {
+      completedSteps: getContiguousCompletedSteps(state.completedSteps),
+      materi: state.materi,
+      simulasi: state.simulasi,
+      troubleshoot: troubleshootPayload,
+      quiz: {
+        best: state.quiz.best,
+        history: state.quiz.history.map((entry) => ({
+          date: entry.date,
+          score: entry.score,
+        })),
+      },
+    })
+    .catch(() => undefined);
+}
+
+async function submitStepWithCatchUp(
+  activeToken: string,
+  fallbackToken: string | undefined,
+  curIdx: number,
+  payload: { stepId: string; completed: boolean; score?: number; materiSectionId?: string },
+  catchUpState: {
+    completedSteps: string[];
+    activeStepId: string;
+    progressPercentage: number;
+    materi: ProgressState['materi'];
+  }
+): Promise<ServerProgressData> {
+  const sendUpdate = (token: string) => progressApi.updateStep(token, payload);
+  const sendCatchUp = (token: string) => progressApi.syncProgress(token, catchUpState);
+
+  try {
+    return await sendUpdate(activeToken);
+  } catch (err: unknown) {
+    if (
+      err instanceof ApiError &&
+      err.status === 401 &&
+      fallbackToken &&
+      fallbackToken !== activeToken
+    ) {
+      try {
+        return await sendUpdate(fallbackToken);
+      } catch (retryErr: unknown) {
+        if (retryErr instanceof ApiError && retryErr.status === 403 && curIdx > 0) {
+          return await sendCatchUp(fallbackToken);
+        }
+        throw retryErr;
+      }
+    }
+    if (err instanceof ApiError && err.status === 403 && curIdx > 0) {
+      return await sendCatchUp(fallbackToken || activeToken);
+    }
+    throw err;
+  }
+}
+
 const initialProgress = {
   userId: null as string | null,
   completedSteps: [] as string[],
@@ -99,15 +188,40 @@ export const useProgressStore = create<ProgressState>()(
           };
         }
 
-        const state = get();
-        let completedSteps = [...state.completedSteps];
-        if (!completedSteps.includes(stepId)) {
-          completedSteps.push(stepId);
+        const curIdx = STEP_ORDER.indexOf(stepId);
+        if (curIdx === -1) {
+          return {
+            success: false,
+            error: 'Tahap materi tidak valid.',
+          };
         }
 
-        const curIdx = STEP_ORDER.indexOf(stepId);
+        const currentState = get();
+        const state =
+          !currentState.userId || currentState.userId === auth.user?.id
+            ? currentState
+            : { ...currentState, ...initialProgress };
+        const baseSteps = getContiguousCompletedSteps(state.completedSteps);
+
+        for (let i = 0; i < curIdx; i += 1) {
+          const reqId = STEP_ORDER[i];
+          if (reqId && !baseSteps.includes(reqId)) {
+            return {
+              success: false,
+              error: 'Selesaikan materi sebelumnya secara berurutan terlebih dahulu.',
+            };
+          }
+        }
+
+        const prevCompletedSteps = state.completedSteps;
+        const prevActiveStepId = state.activeStepId;
+        const prevPercentage = state.progressPercentage;
+        const prevMateri = state.materi;
+
+        const completedSteps = getContiguousCompletedSteps([...baseSteps, stepId]);
+
         let nextStep = state.activeStepId;
-        if (curIdx >= 0 && curIdx < STEP_ORDER.length - 1) {
+        if (curIdx < STEP_ORDER.length - 1) {
           const candidate = STEP_ORDER[curIdx + 1];
           if (candidate) {
             nextStep = candidate;
@@ -132,44 +246,105 @@ export const useProgressStore = create<ProgressState>()(
           };
         }
 
+        const ownerUserId = auth.user?.id || currentState.userId || null;
         set({
+          userId: ownerUserId,
           completedSteps,
           activeStepId: nextStep,
           progressPercentage,
           materi: updatedMateri,
         });
 
+        const activeToken = auth.tokens.accessToken;
+        const fallbackToken = auth.tokens.sessionToken;
+
         // Upayakan sinkronisasi ke server endpoint progress secara real
         try {
-          const serverData = await progressApi.updateStep(
-            auth.tokens.accessToken,
-            { stepId, completed: true, score, materiSectionId: sectionId }
+          const serverData = await submitStepWithCatchUp(
+            activeToken,
+            fallbackToken,
+            curIdx,
+            { stepId, completed: true, score, materiSectionId: sectionId },
+            {
+              completedSteps,
+              activeStepId: nextStep,
+              progressPercentage,
+              materi: updatedMateri,
+            }
           );
 
-          if (serverData) {
+          if (
+            serverData &&
+            useAuthStore.getState().tokens?.accessToken === activeToken &&
+            get().userId === ownerUserId
+          ) {
+            const mergedSet = new Set([
+              ...get().completedSteps,
+              ...(serverData.completedSteps || []),
+            ]);
+            const mergedSteps = getContiguousCompletedSteps(
+              STEP_ORDER.filter((id) => mergedSet.has(id))
+            );
             set({
-              completedSteps: serverData.completedSteps,
-              activeStepId: serverData.activeStepId,
-              progressPercentage: serverData.progressPercentage,
+              completedSteps: mergedSteps,
+              activeStepId:
+                STEP_ORDER.find((id) => !mergedSteps.includes(id)) ||
+                STEP_ORDER[STEP_ORDER.length - 1]!,
+              progressPercentage: Math.min(
+                100,
+                Math.round((mergedSteps.length / TOTAL_STEPS) * 100)
+              ),
+              materi: { ...updatedMateri, ...serverData.materi },
               syncError: null,
             });
           }
 
           return { success: true };
         } catch (err: unknown) {
-          const msg = getApiErrorMessage(err);
-          set({ syncError: msg });
-          // Local progress tetap tersimpan
+          const msg =
+            err instanceof ApiError && err.code === 'FORBIDDEN'
+              ? err.message || 'Tahap materi masih terkunci.'
+              : getApiErrorMessage(err);
+          const sameSession =
+            useAuthStore.getState().tokens?.accessToken === activeToken &&
+            get().userId === ownerUserId;
+
+          if (
+            err instanceof ApiError &&
+            (err.status === 422 || (err.status === 403 && curIdx === 0))
+          ) {
+            if (sameSession) {
+              set({
+                completedSteps: prevCompletedSteps,
+                activeStepId: prevActiveStepId,
+                progressPercentage: prevPercentage,
+                materi: prevMateri,
+                syncError: msg,
+              });
+            }
+            return { success: false, error: msg };
+          }
+
+          if (useAuthStore.getState().tokens?.accessToken === activeToken) {
+            set({ syncError: msg });
+          }
+          // Progres berurutan lokal tetap tersimpan saat token kedaluwarsa atau gangguan jaringan
           return { success: true };
         }
       },
 
       syncWithServer: async (token: string, expectedUserId?: string) => {
+        const sessionToken = useAuthStore.getState().tokens?.accessToken;
         set({ isSyncing: true, syncError: null });
 
         try {
           const serverData = await progressApi.getProgress(token);
+          if (useAuthStore.getState().tokens?.accessToken !== sessionToken) return;
+          if (expectedUserId && serverData?.userId !== expectedUserId) throw new Error('Progres tidak sesuai dengan akun aktif.');
           if (serverData) {
+            const local = get();
+            const owner = serverData.userId || expectedUserId || null;
+            const sameUser = !!owner && (local.userId === owner || local.userId === null);
             const normalizedTroubleshoot: ProgressState['troubleshoot'] = {};
             if (serverData.troubleshoot) {
               for (const [k, v] of Object.entries(serverData.troubleshoot)) {
@@ -192,21 +367,58 @@ export const useProgressStore = create<ProgressState>()(
               })),
             };
 
+            // Server refresh must not erase activity saved locally by the same student.
+            if (sameUser) {
+              for (const [id, result] of Object.entries(local.troubleshoot)) {
+                const remote = normalizedTroubleshoot[id];
+                normalizedTroubleshoot[id] = { ...result,
+                  solved: result.solved || !!remote?.solved,
+                  bestStars: Math.max(result.bestStars, remote?.bestStars ?? 0) as 0 | 1 | 2 | 3,
+                  attempts: Math.max(result.attempts, remote?.attempts ?? 0),
+                };
+              }
+              const scores = [normalizedQuiz.best, local.quiz.best].filter((score): score is number => score !== null);
+              normalizedQuiz.best = scores.length ? Math.max(...scores) : null;
+              normalizedQuiz.history = [...new Map([...normalizedQuiz.history, ...local.quiz.history].map((entry) => [entry.date, entry])).values()]
+                .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20);
+            }
+            const completedSteps = getContiguousCompletedSteps([
+              ...new Set([...(serverData.completedSteps || []), ...(sameUser ? local.completedSteps : [])]),
+            ]);
+            const mergedMateri = { ...serverData.materi, ...(sameUser ? local.materi : {}) };
+            const remoteSim = serverData.simulasi || { runs: [], inspectedBlocks: [] };
+            const simulasi = sameUser ? {
+              runs: [...new Map([...remoteSim.runs, ...local.simulasi.runs].map((run) => [`${run.mode}:${run.date}`, run])).values()],
+              inspectedBlocks: [...new Set([...remoteSim.inspectedBlocks, ...local.simulasi.inspectedBlocks])],
+            } : remoteSim;
+
             set({
-              userId: serverData.userId || expectedUserId || null,
-              completedSteps: serverData.completedSteps || [],
-              activeStepId: serverData.activeStepId || 'm1-s1',
-              progressPercentage: serverData.progressPercentage || 0,
-              materi: serverData.materi || {},
-              simulasi: serverData.simulasi || { runs: [], inspectedBlocks: [] },
+              userId: owner,
+              completedSteps,
+              activeStepId: STEP_ORDER.find((id) => !completedSteps.includes(id)) || STEP_ORDER[STEP_ORDER.length - 1]!,
+              progressPercentage: Math.min(100, Math.round(completedSteps.length / TOTAL_STEPS * 100)),
+              materi: mergedMateri,
+              simulasi,
               troubleshoot: normalizedTroubleshoot,
               quiz: normalizedQuiz,
               isSyncing: false,
               syncError: null,
             });
+
+            if (sameUser && completedSteps.length > (serverData.completedSteps || []).length) {
+              void progressApi
+                .syncProgress(token, { completedSteps, materi: mergedMateri })
+                .catch(() => undefined);
+            }
           }
         } catch (err: unknown) {
-          set({ isSyncing: false, syncError: getApiErrorMessage(err) });
+          if (useAuthStore.getState().tokens?.accessToken === sessionToken) {
+            set({
+              isSyncing: false,
+              syncError: getApiErrorMessage(err),
+              ...(get().userId === null && expectedUserId ? { userId: expectedUserId } : {}),
+            });
+          }
         }
       },
 
@@ -248,20 +460,24 @@ export const useProgressStore = create<ProgressState>()(
             },
           },
         });
+        syncActivityToServer(get());
       },
 
       recordSimulasiRun: (mode: 'AM' | 'FM', date: string) => {
         const state = get();
+        if (!canRecord(state.userId)) return;
         set({
           simulasi: {
             ...state.simulasi,
             runs: [...state.simulasi.runs, { mode, date }],
           },
         });
+        syncActivityToServer(get());
       },
 
       inspectSimulasiBlock: (blockId: string) => {
         const state = get();
+        if (!canRecord(state.userId)) return;
         if (!state.simulasi.inspectedBlocks.includes(blockId)) {
           set({
             simulasi: {
@@ -269,11 +485,13 @@ export const useProgressStore = create<ProgressState>()(
               inspectedBlocks: [...state.simulasi.inspectedBlocks, blockId],
             },
           });
+          syncActivityToServer(get());
         }
       },
 
       recordTroubleshootResult: (caseId, result) => {
         const state = get();
+        if (!canRecord(state.userId)) return;
         const prev = state.troubleshoot[caseId] || {
           solved: false,
           bestStars: 0,
@@ -293,10 +511,12 @@ export const useProgressStore = create<ProgressState>()(
             },
           },
         });
+        syncActivityToServer(get());
       },
 
       recordQuizResult: (score, byTopic) => {
         const state = get();
+        if (!canRecord(state.userId)) return;
         const prevBest = state.quiz.best;
         const nextBest = prevBest === null ? score : Math.max(prevBest, score);
         const historyItem = {
@@ -310,15 +530,16 @@ export const useProgressStore = create<ProgressState>()(
             history: [historyItem, ...state.quiz.history.slice(0, 19)],
           },
         });
+        syncActivityToServer(get());
       },
 
-      resetProgress: (newUserId: string | null = null) => {
+      resetProgress: (newUserId?: string | null) => {
+        const auth = useAuthStore.getState();
         set({
           ...initialProgress,
-          userId: newUserId,
+          userId: newUserId === undefined ? auth.user?.id || null : newUserId,
         });
-        const auth = useAuthStore.getState();
-        if (!auth.isGuest && auth.tokens?.accessToken) {
+        if (newUserId === undefined && !auth.isGuest && auth.tokens?.accessToken) {
           progressApi.resetProgress(auth.tokens.accessToken).catch(() => {});
         }
       },

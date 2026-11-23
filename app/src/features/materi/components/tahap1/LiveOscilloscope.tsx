@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { View, StyleSheet } from 'react-native';
 import Svg, { Line, Path as SvgPath } from 'react-native-svg';
-import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/shared/ui/Text';
 import { STAGE_COLORS, getDiagramNode } from './tahap1Data';
 
@@ -35,78 +34,71 @@ export function LiveOscilloscope({
 
   const [pathD, setPathD] = useState<string>('');
   const timeRef = useRef<number>(0);
-  const animFrameRef = useRef<number | null>(null);
 
   useEffect(() => {
-    let lastTimestamp = performance.now();
+    const scopeFn = (x: number, t: number) => {
+      const au = (xi: number) => Math.sin(TAU * (1.3 * xi - 0.5 * t));
+      const bump = (xi: number) => 1.6 * Math.exp(-Math.pow((xi - ((t * 0.22) % 1)) * 22, 2));
 
-    const loop = () => {
-      const now = performance.now();
-      const delta = (now - lastTimestamp) / 1000;
-      lastTimestamp = now;
+      let v: number;
+      if (stageId === 'det' || stageId === 'af') {
+        v = 0.65 * au(x);
+        if (!isFM) v += bump(x) * 0.45 * Math.sin(TAU * 36 * x);
+        if (stageId === 'af') v *= 1.25 + 0.1 * Math.sin(t * 8);
+      } else {
+        const cyc = (stageId === 'ant' || stageId === 'rf') ? 28 : 14;
+        const hasLimiter = (stageId === 'lim');
+        const nb = (hasLimiter && isFM) ? 0 : bump(x);
+        const ph = TAU * (cyc * x - 3.2 * t);
 
-      if (!isPaused) {
-        timeRef.current += delta;
-      }
-
-      const t = timeRef.current;
-      const au = (x: number) => Math.sin(TAU * (1.3 * x - 0.5 * t));
-      const bump = (x: number) => 1.6 * Math.exp(-Math.pow((x - ((t * 0.22) % 1)) * 22, 2));
-
-      const scopeFn = (x: number) => {
-        let v: number;
-        if (stageId === 'det' || stageId === 'af') {
-          v = 0.65 * au(x);
-          if (!isFM) v += bump(x) * 0.45 * Math.sin(TAU * 36 * x);
-          if (stageId === 'af') v *= 1.25 + 0.1 * Math.sin(t * 8);
-        } else {
-          const cyc = (stageId === 'ant' || stageId === 'rf') ? 28 : 14;
-          const hasLimiter = (stageId === 'lim');
-          const nb = (hasLimiter && isFM) ? 0 : bump(x);
-          const ph = TAU * (cyc * x - 3.2 * t);
-
-          if (isFM) {
-            // FM: variasi frekuensi (kerapatan gelombang)
-            v = 0.52 * (1 + nb * 0.8) * Math.sin(ph + 3.2 * Math.sin(TAU * (1.4 * x - 0.5 * t)));
-            if (hasLimiter) {
-              // Limiter memotong puncak amplitudo
-              v = clamp(v, -0.42, 0.42) * 1.25;
-            }
-          } else {
-            // AM: variasi amplitudo
-            v = 0.5 * (1 + 0.6 * au(x)) * (1 + nb) * Math.sin(ph);
+        if (isFM) {
+          // FM: variasi frekuensi (kerapatan gelombang)
+          v = 0.52 * (1 + nb * 0.8) * Math.sin(ph + 3.2 * Math.sin(TAU * (1.4 * x - 0.5 * t)));
+          if (hasLimiter) {
+            // Limiter memotong puncak amplitudo
+            v = clamp(v, -0.42, 0.42) * 1.25;
           }
-          if (stageId === 'ant') v += 0.08 * Math.sin(TAU * 88 * x + t * 5);
+        } else {
+          // AM: variasi amplitudo
+          v = 0.5 * (1 + 0.6 * au(x)) * (1 + nb) * Math.sin(ph);
         }
-        return 35 - clamp(v, -1.15, 1.15) * 28;
-      };
-
-      setPathD(mkPath(scopeFn, 340, 90));
-      animFrameRef.current = requestAnimationFrame(loop);
+        if (stageId === 'ant') v += 0.08 * Math.sin(TAU * 88 * x + t * 5);
+      }
+      return 35 - clamp(v, -1.15, 1.15) * 28;
     };
 
-    animFrameRef.current = requestAnimationFrame(loop);
+    // Render current frame
+    setPathD(mkPath((x) => scopeFn(x, timeRef.current), 340, 90));
+
+    if (isPaused) {
+      return;
+    }
+
+    let lastTimestamp = performance.now();
+    let animId: number;
+
+    const loop = (now: number) => {
+      const elapsed = now - lastTimestamp;
+      if (elapsed >= 33) {
+        const delta = elapsed / 1000;
+        lastTimestamp = now;
+        timeRef.current += delta;
+        setPathD(mkPath((x) => scopeFn(x, timeRef.current), 340, 90));
+      }
+      animId = requestAnimationFrame(loop);
+    };
+
+    animId = requestAnimationFrame(loop);
 
     return () => {
-      if (animFrameRef.current !== null) {
-        cancelAnimationFrame(animFrameRef.current);
-      }
+      cancelAnimationFrame(animId);
     };
   }, [stageId, isFM, isPaused]);
 
   return (
     <View style={styles.container}>
-      {/* Header bar */}
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Ionicons name="pulse" size={15} color="#7cd5ff" />
-          <Text style={styles.headerLeftText}>Sinyal pada Titik:</Text>
-        </View>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>
-            {node.t} ({node.s})
-          </Text>
-        </View>
+        <Text style={styles.stageLabel}>{node.t} / {node.s}</Text>
       </View>
 
       {/* Oscilloscope Screen */}
@@ -142,38 +134,15 @@ export function LiveOscilloscope({
 const styles = StyleSheet.create({
   container: {
     backgroundColor: '#09151c',
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#1b3240',
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-    paddingHorizontal: 2,
+    marginBottom: 8,
   },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  headerLeftText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#7cd5ff',
-  },
-  badge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#ffc800',
+  stageLabel: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#c2cdd3',
   },
   screenWrapper: {
     width: '100%',

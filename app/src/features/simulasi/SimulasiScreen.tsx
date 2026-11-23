@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
@@ -24,44 +25,45 @@ export function SimulasiScreen() {
   );
 
   return (
-    <View style={styles.container}>
-      <Header />
+    <SafeAreaView style={styles.page} edges={['top']}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header Title Bersih */}
+        <Header />
+
         <View style={styles.headerBanner}>
           <Text variant="titleMedium" style={styles.title}>
             {t('simulasi.title')}
           </Text>
-          <Text variant="caption" color={tokens.colors.textMuted}>
+          <Text variant="bodySmall" color="#526049">
             {activeTab === 'reception'
               ? 'Standar AM & Fisika Penalaan Antena'
               : 'Analisis Sinyal Superheterodyne & Osiloskop CRT'}
           </Text>
         </View>
 
-        {/* Tab Switcher */}
         <SimulasiTabBar activeTab={activeTab} onTabChange={setActiveTab} />
 
-        {/* Simulasi 1: Penerimaan Gelombang Radio */}
         {activeTab === 'reception' && <RadioReceptionSim isFocused={isFocused} />}
 
-        {/* Simulasi 2: Superheterodyne & Mini Osiloskop */}
         {activeTab === 'oscilloscope' && <OscilloscopeSim isFocused={isFocused} />}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  page: {
     flex: 1,
     backgroundColor: tokens.colors.background,
   },
-  scrollContent: {
-    padding: tokens.spacing.md,
+  content: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+    paddingHorizontal: tokens.spacing.lg,
+    paddingTop: 4,
     paddingBottom: 100,
     gap: tokens.spacing.md,
   },
