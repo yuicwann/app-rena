@@ -21,6 +21,7 @@ import { DuoButton } from '@/shared/ui/DuoButton';
 import { DuoBadge } from '@/shared/ui/DuoBadge';
 import { RADIO_BLOCKS, RadioBlockId } from '@/shared/ui/RadioBlockDiagram';
 import { useCorrectAnswerSfx, useWrongAnswerSfx } from '@/shared/lib/useWrongAnswerSfx';
+import { exitToModuleList as exitToModulesTab } from '@/shared/lib/navigation';
 import { useProgressStore } from '@/store/progressStore';
 import { useAuthStore } from '@/store/authStore';
 import { TroubleshootCase, TroubleshootContentSchema } from '@/shared/content/schema';
@@ -33,10 +34,10 @@ import {
 } from './components/TroubleshootBlockGrid';
 import { TroubleshootSummaryCard } from './components/TroubleshootSummaryCard';
 import { TroubleshootConfettiLottie } from './components/TroubleshootConfettiLottie';
+import { TroubleshootProbeModal } from './components/TroubleshootProbeModal';
 import {
   getComparisonSummary,
   getMascotDialogue,
-  getStatusPill,
   isAbnormalStatus,
   triggerTroubleshootHaptic,
 } from './troubleshootHelpers';
@@ -58,7 +59,9 @@ function TroubleshootSession() {
   const [current, setCurrent] = useState<TroubleshootCase | null>(null);
   const [phase, setPhase] = useState<TroubleshootPhase>('measure');
   const [activeProbe, setActiveProbe] = useState<RadioBlockId | null>(null);
+  const [probeModalOpen, setProbeModalOpen] = useState(false);
   const [suspect, setSuspect] = useState<RadioBlockId | null>(null);
+  const [probedInDiagnose, setProbedInDiagnose] = useState<RadioBlockId | null>(null);
   const [measured, setMeasured] = useState<RadioBlockId[]>([]);
   const [wrongBlocks, setWrongBlocks] = useState<RadioBlockId[]>([]);
   const [wrong, setWrong] = useState(0);
@@ -552,7 +555,6 @@ function TroubleshootSession() {
 
   const owned = !auth.isGuest && !!auth.user?.id && auth.user.id === progress.userId;
   const reading = activeProbe && current?.readings[activeProbe];
-  const activeProbeBlock = RADIO_BLOCKS.find((block) => block.id === activeProbe);
   const suspectBlock = RADIO_BLOCKS.find((block) => block.id === suspect);
   const caseIndex = current ? Math.max(0, cases.findIndex((item) => item.id === current.id)) : 0;
   const stars = Math.max(1, 3 - wrong) as 1 | 2 | 3;
@@ -573,6 +575,14 @@ function TroubleshootSession() {
     () => activeMeasured.filter((id) => !wrongBlocks.includes(id)),
     [activeMeasured, wrongBlocks]
   );
+  const hasAbnormalMeasured = useMemo(
+    () =>
+      activeMeasured.some((id) => {
+        const status = current?.readings[id]?.status;
+        return !!status && isAbnormalStatus(status);
+      }),
+    [activeMeasured, current]
+  );
   const canProceedToDiagnose =
     activeMeasured.length >= MIN_MEASUREMENTS && selectableCandidates.length >= 1;
 
@@ -589,6 +599,7 @@ function TroubleshootSession() {
         readings: current?.readings ?? {},
         solved,
         hasFeedback: !!feedback,
+        probedInDiagnose,
       }),
     [
       phase,
@@ -599,6 +610,7 @@ function TroubleshootSession() {
       current,
       solved,
       feedback,
+      probedInDiagnose,
     ]
   );
 
@@ -626,7 +638,9 @@ function TroubleshootSession() {
     setSummaryOpen(false);
     setPhase('measure');
     setActiveProbe(null);
+    setProbeModalOpen(false);
     setSuspect(null);
+    setProbedInDiagnose(null);
     setMeasured([]);
     setWrongBlocks([]);
     setWrong(0);
@@ -649,17 +663,33 @@ function TroubleshootSession() {
         triggerTroubleshootHaptic(
           status && isAbnormalStatus(status) ? 'probeFault' : 'probeNormal'
         );
+        setProbedInDiagnose(null);
         setActiveProbe(id);
         setMeasured((items) => (items.includes(id) ? items : [...items, id]));
+        setProbeModalOpen(true);
         return;
       }
       const isBypassed = id === 'LIM' && current.mode === 'AM';
-      if (!measured.includes(id) || isBypassed || wrongBlocks.includes(id)) {
+      if (isBypassed || wrongBlocks.includes(id)) {
+        return;
+      }
+      if (!measured.includes(id)) {
+        const status = current.readings[id]?.status;
+        triggerTroubleshootHaptic(
+          status && isAbnormalStatus(status) ? 'probeFault' : 'probeNormal'
+        );
+        setMeasured((items) => (items.includes(id) ? items : [...items, id]));
+        setActiveProbe(id);
+        setSuspect(null);
+        setProbedInDiagnose(id);
+        setProbeModalOpen(true);
         return;
       }
       triggerTroubleshootHaptic('select');
+      setProbedInDiagnose(null);
       setSuspect(id);
       setActiveProbe(id);
+      setProbeModalOpen(false);
     },
     [solved, current, hearts, feedback, phase, measured, wrongBlocks]
   );
@@ -668,7 +698,9 @@ function TroubleshootSession() {
     if (!canProceedToDiagnose || solved || !!feedback || hearts === 0) return;
     submittingRef.current = false;
     triggerTroubleshootHaptic('step');
+    setProbedInDiagnose(null);
     setSuspect(null);
+    setProbeModalOpen(false);
     setPhase('diagnose');
   }, [canProceedToDiagnose, solved, feedback, hearts]);
 
@@ -676,6 +708,7 @@ function TroubleshootSession() {
     if (solved || !!feedback || hearts === 0) return;
     submittingRef.current = false;
     triggerTroubleshootHaptic('step');
+    setProbedInDiagnose(null);
     setSuspect(null);
     setPhase('measure');
   }, [solved, feedback, hearts]);
@@ -697,6 +730,7 @@ function TroubleshootSession() {
       return;
     }
     submittingRef.current = true;
+    setProbeModalOpen(false);
     const caseId = current.id;
     const correct = suspect === current.culprit;
     const resultPayload = {
@@ -704,6 +738,7 @@ function TroubleshootSession() {
       stars: correct ? stars : (0 as const),
       measurements: measured.length,
       wrong: correct ? wrong : wrong + 1,
+      suspectBlock: suspect,
     };
 
     setTotalAttempts((prev) => prev + 1);
@@ -768,8 +803,10 @@ function TroubleshootSession() {
       const hasUnmeasuredBlocks = measurableIds.some(
         (id) => !measured.includes(id)
       );
+      setProbedInDiagnose(null);
       setSuspect(null);
       setActiveProbe(null);
+      setProbeModalOpen(false);
       setFeedback('');
       setPhase(hasUnmeasuredBlocks ? 'measure' : 'diagnose');
     }
@@ -787,13 +824,18 @@ function TroubleshootSession() {
       : 100;
   const firstUnsolved =
     cases.find((item) => !(owned && progress.troubleshoot[item.id]?.solved)) || cases[0];
-  const exitToModuleList = () => {
-    if (typeof router.dismissTo === 'function') {
-      router.dismissTo('/(tabs)/materi');
-    } else {
-      router.push('/(tabs)/materi');
-    }
-  };
+  const allCasesSolved = cases.length > 0 && solvedStoredCount === cases.length;
+  const listProgressPct =
+    cases.length > 0 ? Math.round((solvedStoredCount / cases.length) * 100) : 0;
+  const primaryStartTarget = allCasesSolved ? cases[0] : firstUnsolved;
+  const primaryStartLabel = allCasesSolved
+    ? 'Ulangi dari Kasus 1'
+    : solvedStoredCount > 0 && firstUnsolved
+    ? `Lanjut ke ${firstUnsolved.title}`
+    : firstUnsolved
+    ? `Mulai dari ${firstUnsolved.title}`
+    : 'Mulai Praktikum';
+  const exitToModuleList = () => exitToModulesTab(router);
 
   return (
     <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
@@ -826,89 +868,152 @@ function TroubleshootSession() {
             <View style={styles.introSection}>
               <Text style={styles.title}>Lab Troubleshooting Radio</Text>
               <Text style={styles.body}>
-                Ukur sinyal pada setiap blok rangkaian radio seperti teknisi SMK, lalu tentukan blok biang kerok kerusakannya.
+                Ukur sinyal tiap blok radio seperti teknisi SMK, lalu tentukan blok biang kerok kerusakannya.
               </Text>
             </View>
 
             {cases.length > 0 && (
-              <DuoCard variant="active" style={styles.overviewCard}>
-                <View style={styles.overviewHeader}>
-                  <View style={styles.overviewTextCol}>
-                    <Text style={styles.overviewTag}>PRAKTIKUM DIAGNOSIS KERUSAKAN</Text>
-                    <Text style={styles.overviewTitle}>
-                      {solvedStoredCount}/{cases.length} Kasus Terselesaikan
-                    </Text>
-                  </View>
-                  <DuoBadge label={`${cases.length} Kasus`} variant="greenPill" />
+              <View style={styles.progressBlock}>
+                <View style={styles.progressHeaderRow}>
+                  <Text style={styles.progressLabel}>Progres Praktikum</Text>
+                  <Text style={styles.progressCount}>
+                    {solvedStoredCount}/{cases.length} selesai
+                  </Text>
                 </View>
 
-                {firstUnsolved && (
+                <View style={styles.progressTrack}>
+                  <View
+                    style={[styles.progressFill, { width: `${listProgressPct}%` }]}
+                  />
+                </View>
+
+                {primaryStartTarget && (
                   <DuoButton
-                    label="Mulai Praktikum Berurutan"
+                    label={primaryStartLabel}
                     variant="green"
                     size="medium"
-                    icon={<Ionicons name="play" size={18} color="#FFFFFF" />}
-                    onPress={() => start(firstUnsolved, true)}
+                    icon={
+                      <Ionicons
+                        name={allCasesSolved ? 'refresh' : 'play'}
+                        size={18}
+                        color="#FFFFFF"
+                      />
+                    }
+                    onPress={() => start(primaryStartTarget, true)}
                   />
                 )}
-              </DuoCard>
+              </View>
             )}
 
-            <View style={styles.casesList}>
-              {!cases.length && (
-                <DuoCard variant="default">
-                  <Text style={styles.errorText}>
-                    Kasus belum tersedia. Coba simulasi alur sinyal terlebih dahulu.
+            <View style={styles.casesSection}>
+              {cases.length > 0 && (
+                <View style={styles.listSectionHeader}>
+                  <Text style={styles.listSectionTitle}>Daftar Kasus</Text>
+                  <Text style={styles.listSectionHint}>
+                    Atau ketuk langsung kasus mana saja:
                   </Text>
-                </DuoCard>
+                </View>
               )}
 
-              {cases.map((item) => {
-                const caseProg = owned ? progress.troubleshoot[item.id] : undefined;
-                const isCaseSolved = !!caseProg?.solved;
-                return (
-                  <DuoCard
-                    key={item.id}
-                    variant={isCaseSolved ? 'default' : 'active'}
-                    style={styles.caseCard}
-                  >
-                    <View style={styles.caseHeaderRow}>
-                      <DuoBadge
-                        label={`${item.title} / Radio ${item.mode}`}
-                        variant={isCaseSolved ? 'greenWash' : 'amber'}
-                      />
-                      {isCaseSolved && (
-                        <DuoBadge
-                          label={`${caseProg!.bestStars}/3 Bintang`}
-                          variant="greenPill"
-                        />
-                      )}
-                    </View>
-
-                    <Text style={styles.heading}>{item.symptom}</Text>
-
-                    <Text style={styles.body}>
-                      {isCaseSolved
-                        ? `Sudah diselesaikan. Terbaik ${caseProg!.bestStars}/3 bintang.`
-                        : 'Ukur keluaran 6 blok radio untuk menemukan titik pertama sinyal terputus atau cacat.'}
+              <View style={styles.casesList}>
+                {!cases.length && (
+                  <DuoCard variant="default">
+                    <Text style={styles.errorText}>
+                      Kasus belum tersedia. Coba simulasi alur sinyal terlebih dahulu.
                     </Text>
-
-                    <DuoButton
-                      label={`Mulai ${item.title}`}
-                      variant={isCaseSolved ? 'white' : 'green'}
-                      size="medium"
-                      icon={
-                        <Ionicons
-                          name={isCaseSolved ? 'refresh' : 'construct'}
-                          size={18}
-                          color={isCaseSolved ? '#4B4B4B' : '#FFFFFF'}
-                        />
-                      }
-                      onPress={() => start(item, true)}
-                    />
                   </DuoCard>
-                );
-              })}
+                )}
+
+                {cases.map((item, idx) => {
+                  const caseProg = owned ? progress.troubleshoot[item.id] : undefined;
+                  const isCaseSolved = !!caseProg?.solved;
+                  const isNextCase = !isCaseSolved && firstUnsolved?.id === item.id;
+                  const isAmCase = item.mode === 'AM';
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => start(item, true)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Mulai ${item.title}`}
+                      style={({ pressed }) => [
+                        styles.caseRow,
+                        isNextCase && styles.caseRowNext,
+                        isCaseSolved && styles.caseRowSolved,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.caseIndexBox,
+                          isCaseSolved
+                            ? styles.caseIndexBoxSolved
+                            : isNextCase
+                            ? styles.caseIndexBoxNext
+                            : styles.caseIndexBoxDefault,
+                        ]}
+                      >
+                        {isCaseSolved ? (
+                          <Ionicons name="checkmark" size={20} color="#1E5000" />
+                        ) : (
+                          <Text
+                            style={[
+                              styles.caseIndexText,
+                              isNextCase && styles.caseIndexTextNext,
+                            ]}
+                          >
+                            {idx + 1}
+                          </Text>
+                        )}
+                      </View>
+
+                      <View style={styles.caseRowBody}>
+                        <View style={styles.caseRowMeta}>
+                          <Text style={styles.caseRowTitle}>{item.title}</Text>
+                          <View
+                            style={[
+                              styles.modeTag,
+                              isAmCase ? styles.modeTagAm : styles.modeTagFm,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.modeTagText,
+                                isAmCase ? styles.modeTagTextAm : styles.modeTagTextFm,
+                              ]}
+                            >
+                              Radio {item.mode}
+                            </Text>
+                          </View>
+
+                          {isCaseSolved ? (
+                            <View style={styles.caseStarTag}>
+                              <Ionicons name="star" size={11} color="#1E5000" />
+                              <Text style={styles.caseStarTagText}>
+                                {caseProg!.bestStars}/3
+                              </Text>
+                            </View>
+                          ) : (
+                            isNextCase &&
+                            solvedStoredCount > 0 && (
+                              <View style={styles.caseNextTag}>
+                                <Text style={styles.caseNextTagText}>Berikutnya</Text>
+                              </View>
+                            )
+                          )}
+                        </View>
+
+                        <Text style={styles.caseRowSymptom}>{item.symptom}</Text>
+                      </View>
+
+                      <Ionicons
+                        name="chevron-forward"
+                        size={18}
+                        color={isNextCase ? '#2B6C00' : '#526049'}
+                      />
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           </>
         )}
@@ -997,7 +1102,7 @@ function TroubleshootSession() {
               reading={reading || undefined}
               solved={solved}
               mascotMood={solved ? 'happy' : feedback ? 'oops' : 'thinking'}
-              paused={isErrorModalOpen || isSuccessModalOpen || solved}
+              paused={isErrorModalOpen || isSuccessModalOpen || probeModalOpen || solved}
               phase={phase}
               measured={measured}
               suspect={suspect}
@@ -1005,147 +1110,16 @@ function TroubleshootSession() {
               dialogue={mascotDialogue}
             />
 
-            {reading && activeProbe && (
-              <DuoCard variant="active" style={styles.readingCard}>
-                <View style={styles.readingHeader} accessibilityLiveRegion="polite">
-                  <Text style={styles.readingTag}>HASIL PENGUKURAN TITIK UJI</Text>
-                  <Text style={styles.heading}>Keluaran {activeProbeBlock?.label}</Text>
-                  <Text style={styles.readingStatusText}>{reading.text}</Text>
-                  <Text style={styles.readingVoltage}>{reading.voltage}</Text>
-                </View>
-
-                {comparison && (
-                  <View style={styles.comparisonBox}>
-                    <View style={styles.comparisonRow}>
-                      <View style={styles.comparisonCell}>
-                        <Text style={styles.comparisonCellLabel}>
-                          {comparison.upstreamBlock
-                            ? `MASUKAN (${comparison.upstreamBlock.label})`
-                            : 'MASUKAN'}
-                        </Text>
-                        {!comparison.upstreamId ? (
-                          <Text style={styles.comparisonRfText}>
-                            Gelombang RF (Udara)
-                          </Text>
-                        ) : comparison.upstreamMeasured && comparison.upstreamReading ? (
-                          (() => {
-                            const upPill = getStatusPill(
-                              comparison.upstreamReading.status
-                            );
-                            return (
-                              <>
-                                <View
-                                  style={[
-                                    styles.comparisonPill,
-                                    {
-                                      backgroundColor: upPill.bg,
-                                      borderColor: upPill.border,
-                                    },
-                                  ]}
-                                >
-                                  <Text
-                                    style={[
-                                      styles.comparisonPillText,
-                                      { color: upPill.text },
-                                    ]}
-                                  >
-                                    {upPill.label}
-                                  </Text>
-                                </View>
-                                <Text style={styles.comparisonVoltage}>
-                                  {comparison.upstreamReading.voltage}
-                                </Text>
-                              </>
-                            );
-                          })()
-                        ) : (
-                          <View style={styles.comparisonMissingCol}>
-                            <Text style={styles.comparisonPendingText}>
-                              Belum diukur
-                            </Text>
-                            {phase === 'measure' &&
-                              !solved &&
-                              !feedback &&
-                              hearts > 0 && (
-                                <Pressable
-                                  onPress={() =>
-                                    handleBlockPress(comparison.upstreamId!)
-                                  }
-                                  accessibilityRole="button"
-                                  accessibilityLabel={`Ukur blok sebelumnya: ${comparison.upstreamBlock?.label}`}
-                                  style={({ pressed }) => [
-                                    styles.upstreamShortcutBtn,
-                                    pressed && styles.pressed,
-                                  ]}
-                                >
-                                  <Ionicons name="flash" size={13} color="#FFFFFF" />
-                                  <Text style={styles.upstreamShortcutText}>
-                                    Ukur {comparison.upstreamBlock?.label}
-                                  </Text>
-                                </Pressable>
-                              )}
-                          </View>
-                        )}
-                      </View>
-
-                      <View style={styles.comparisonCell}>
-                        <Text style={styles.comparisonCellLabel}>
-                          KELUARAN ({activeProbeBlock?.label})
-                        </Text>
-                        {(() => {
-                          const outPill = getStatusPill(reading.status);
-                          return (
-                            <>
-                              <View
-                                style={[
-                                  styles.comparisonPill,
-                                  {
-                                    backgroundColor: outPill.bg,
-                                    borderColor: outPill.border,
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.comparisonPillText,
-                                    { color: outPill.text },
-                                  ]}
-                                >
-                                  {outPill.label}
-                                </Text>
-                              </View>
-                              <Text style={styles.comparisonVoltage}>
-                                {reading.voltage}
-                              </Text>
-                            </>
-                          );
-                        })()}
-                      </View>
-                    </View>
-
-                    {!!comparison.note && (
-                      <View
-                        style={[
-                          styles.comparisonNoteBox,
-                          comparison.isSuspiciousTransition &&
-                            styles.comparisonNoteSuspicious,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.comparisonNoteText,
-                            comparison.isSuspiciousTransition &&
-                              styles.comparisonNoteTextSuspicious,
-                          ]}
-                        >
-                          {comparison.note}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                )}
-              </DuoCard>
-            )}
+            <TroubleshootProbeModal
+              visible={probeModalOpen && !!reading && !!activeProbe && !isErrorModalOpen && !isSuccessModalOpen}
+              onClose={() => setProbeModalOpen(false)}
+              activeProbe={activeProbe}
+              mode={current.mode}
+              reading={reading || undefined}
+              comparison={comparison}
+              canMeasureUpstream={!solved && !feedback && hearts > 0}
+              onMeasureUpstream={(upstreamId) => handleBlockPress(upstreamId)}
+            />
 
             {!solved && hintCount > 0 && (
               <View style={styles.hintsSection}>
@@ -1160,6 +1134,7 @@ function TroubleshootSession() {
             <TroubleshootBlockGrid
               phase={phase}
               onBackToMeasure={handleBackToMeasure}
+              onProceedToDiagnose={handleProceedToDiagnose}
               activeProbe={activeProbe}
               suspect={suspect}
               measured={measured}
@@ -1194,16 +1169,18 @@ function TroubleshootSession() {
                 <View style={styles.footerMetaRow}>
                   <Text style={styles.stepBarTagMeasure}>LANGKAH 1 DARI 2</Text>
                   <Text style={styles.stepBarCounter}>
-                    {activeMeasured.length}/{MIN_MEASUREMENTS} Min. Ukur
+                    {activeMeasured.length}/{measurableIds.length} Blok Diukur
                   </Text>
                 </View>
 
                 <Text style={styles.footerHintText} numberOfLines={2}>
                   {activeMeasured.length < MIN_MEASUREMENTS
-                    ? `Ukur minimal ${MIN_MEASUREMENTS} blok untuk membandingkan sinyal.`
+                    ? `Ukur minimal ${MIN_MEASUREMENTS} blok dulu untuk membandingkan sinyal.`
                     : selectableCandidates.length === 0
-                    ? 'Semua blok terukur salah. Ukur blok lain dulu.'
-                    : `Sudah ${activeMeasured.length} blok diukur. Lanjut pilih biang atau ukur lagi.`}
+                    ? 'Semua blok terukur salah. Ukur blok lainnya dulu.'
+                    : !hasAbnormalMeasured
+                    ? 'Blok terukur masih normal semua. Ukur blok lain sampai menemukan titik gangguan.'
+                    : `${activeMeasured.length} blok diukur. Siap pilih biang kerok, atau lanjut ukur blok lain.`}
                 </Text>
 
                 <DuoButton
@@ -1711,35 +1688,173 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: tokens.colors.textSecondary,
   },
-  overviewCard: {
+  progressBlock: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: tokens.colors.border,
+    padding: 16,
     gap: 12,
   },
-  overviewHeader: {
+  progressHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
+  },
+  progressLabel: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: tokens.colors.text,
+  },
+  progressCount: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#2B6C00',
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 4,
+    backgroundColor: '#2B6C00',
+  },
+  casesSection: {
     gap: 10,
   },
-  overviewTextCol: {
-    flex: 1,
+  listSectionHeader: {
     gap: 2,
+    paddingHorizontal: 2,
   },
-  overviewTag: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: tokens.colors.primaryDarkText,
-    letterSpacing: 0.4,
-  },
-  overviewTitle: {
-    fontSize: 17,
+  listSectionTitle: {
+    fontSize: 16,
     fontWeight: '900',
     color: tokens.colors.text,
   },
-  casesList: {
-    gap: 14,
+  listSectionHint: {
+    fontSize: 13,
+    color: '#475569',
   },
-  caseCard: {
+  casesList: {
+    gap: 10,
+  },
+  caseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
+    minHeight: 72,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: tokens.colors.border,
+    borderBottomWidth: 3,
+    borderBottomColor: tokens.colors.borderDark,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  caseRowNext: {
+    borderColor: '#58CC02',
+    borderBottomColor: '#46A302',
+    backgroundColor: '#F7FEE7',
+  },
+  caseRowSolved: {
+    backgroundColor: '#FAFAF9',
+  },
+  caseIndexBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  caseIndexBoxDefault: {
+    backgroundColor: '#F1F5F9',
+  },
+  caseIndexBoxNext: {
+    backgroundColor: '#2B6C00',
+  },
+  caseIndexBoxSolved: {
+    backgroundColor: '#D7FFB8',
+  },
+  caseIndexText: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#475569',
+  },
+  caseIndexTextNext: {
+    color: '#FFFFFF',
+  },
+  caseRowBody: {
+    flex: 1,
+    gap: 4,
+  },
+  caseRowMeta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  caseRowTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: tokens.colors.text,
+  },
+  modeTag: {
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  modeTagFm: {
+    backgroundColor: '#E0F2FE',
+  },
+  modeTagAm: {
+    backgroundColor: '#FEF3C7',
+  },
+  modeTagText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  modeTagTextFm: {
+    color: '#006590',
+  },
+  modeTagTextAm: {
+    color: '#92400E',
+  },
+  caseStarTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#D7FFB8',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  caseStarTagText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#1E5000',
+  },
+  caseNextTag: {
+    backgroundColor: '#D7FFB8',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  caseNextTagText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#1E5000',
+  },
+  caseRowSymptom: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#475569',
+    flexShrink: 1,
   },
   caseHeaderRow: {
     flexDirection: 'row',

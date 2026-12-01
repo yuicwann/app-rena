@@ -3,8 +3,8 @@ import { View, StyleSheet, TextInput, Pressable, ScrollView } from 'react-native
 import { useRouter } from 'expo-router';
 import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
-import { Button } from '@/shared/ui/Button';
-import { Card } from '@/shared/ui/Card';
+import { DuoButton } from '@/shared/ui/DuoButton';
+import { DuoCard } from '@/shared/ui/DuoCard';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useAuthStore } from '@/store/authStore';
 import { t } from '@/i18n';
@@ -45,7 +45,7 @@ export function OnboardingScreen() {
         </Text>
       </View>
 
-      <Card style={styles.formCard}>
+      <DuoCard variant="subtle" style={styles.formCard}>
         <View style={styles.fieldGroup}>
           <Text variant="titleSmall" style={styles.label}>
             {t('onboarding.enterNickname')}
@@ -61,9 +61,9 @@ export function OnboardingScreen() {
           />
         </View>
 
-        <Button
+        <DuoButton
           label={t('onboarding.startAction')}
-          variant="primary"
+          variant="green"
           size="large"
           onPress={handleStart}
           style={styles.startButton}
@@ -79,7 +79,7 @@ export function OnboardingScreen() {
             Sudah punya kelas? Masuk di sini →
           </Text>
         </Pressable>
-      </Card>
+      </DuoCard>
     </ScrollView>
   );
 }

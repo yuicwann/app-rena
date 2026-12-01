@@ -38,7 +38,9 @@ export function getApiErrorMessage(error: unknown, baseUrl?: string): string {
       return 'Akun atau kelas ini telah dinonaktifkan. Silakan gunakan Mode Tamu.';
     }
     if (error.code === 'CONFLICT' || error.status === 409) {
-      return error.message || 'Kelas dengan nama tersebut sudah terdaftar.';
+      return error.message && !error.message.startsWith('HTTP 409')
+        ? error.message
+        : 'User dengan username ini sudah pernah mendaftar di kelas tersebut.';
     }
     if (error.code === 'VALIDATION_FAILED' || error.status === 422) {
       return error.message || 'Data yang dimasukkan tidak valid. Periksa kembali form isian.';

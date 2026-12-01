@@ -38,7 +38,7 @@ Dokumentasi API **tidak dapat diakses oleh publik secara terbuka**. Semua akses 
 ### 2.2 Kredensial Default (Dapat diubah di `.env`)
 Saat membuka URL di atas di browser, browser akan memunculkan dialog otentikasi:
 - **Username:** `admin` (konfigurasi via `DOCS_USER`)
-- **Password:** `sinyallab-rahasia-2026` (konfigurasi via `DOCS_PASSWORD`)
+- **Password:** `<isi_di_env_DOCS_PASSWORD>` (konfigurasi via `DOCS_PASSWORD`)
 
 > [!WARNING]
 > Permintaan tanpa kredensial yang sah akan langsung ditolak dengan status **`401 Unauthorized`**.

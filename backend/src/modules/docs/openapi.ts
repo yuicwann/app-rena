@@ -534,7 +534,7 @@ Melakukan autentikasi menggunakan nama kelas dan password kelas.
                   properties: {
                     stepId: {
                       type: 'string',
-                      enum: ['m1-s1', 'm1-s2', 'm1-s3', 'm1-s4', 'm2-s1', 'm2-s2', 'm2-s3', 'm2-s4'],
+                      enum: ['m1-s1', 'm1-s2', 'm1-s3', 'm1-s4', 'm1-s5'],
                       example: 'm1-s1',
                     },
                     completed: { type: 'boolean', default: true },
@@ -626,6 +626,94 @@ Melakukan autentikasi menggunakan nama kelas dan password kelas.
             },
             '422': {
               description: 'Format data sinkronisasi tidak valid.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ErrorResponse' },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/v1/progress/quiz-attempt': {
+        post: {
+          tags: ['Progress'],
+          summary: 'Kirim Jawaban Kuis & Sinkronisasi ke Spreadsheet',
+          description:
+            'Menilai jawaban kuis secara otoritatif di server, menyimpan riwayat nilai siswa, dan mencatat baris hasil kuis ke Google Spreadsheet.',
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['answers'],
+                  properties: {
+                    answers: {
+                      type: 'array',
+                      items: { type: 'integer', nullable: true, minimum: 0, maximum: 3 },
+                      example: [0, 2, 1, 1, 2],
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Kuis berhasil dinilai dan disimpan.',
+            },
+            '401': {
+              description: 'Token login tidak valid.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ErrorResponse' },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/v1/progress/quiz-spreadsheet': {
+        post: {
+          tags: ['Progress'],
+          summary: 'Simpan Hasil Kuis ke Google Spreadsheet',
+          description:
+            'Menilai jawaban kuis di server dan memastikan hasil kuis tercatat langsung ke Google Spreadsheet menggunakan kredensial Service Account di environment.',
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['answers'],
+                  properties: {
+                    answers: {
+                      type: 'array',
+                      items: { type: 'integer', nullable: true, minimum: 0, maximum: 3 },
+                      example: [0, 2, 1, 1, 2],
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Hasil kuis berhasil disimpan ke database dan Google Spreadsheet.',
+            },
+            '401': {
+              description: 'Token login tidak valid.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ErrorResponse' },
+                },
+              },
+            },
+            '500': {
+              description: 'Konfigurasi Google Spreadsheet belum lengkap atau koneksi gagal.',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/ErrorResponse' },

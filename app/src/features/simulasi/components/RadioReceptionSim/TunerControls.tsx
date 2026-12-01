@@ -10,13 +10,12 @@ import { MaterialIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
-import { Card } from '@/shared/ui/Card';
+import { DuoCard } from '@/shared/ui/DuoCard';
 import {
   AM_STATIONS,
   FREQ_MIN_KHZ,
   FREQ_MAX_KHZ,
   RadioStation,
-  AtmosphereMode,
 } from '../../constants/receptionConstants';
 
 interface TunerControlsProps {
@@ -25,8 +24,6 @@ interface TunerControlsProps {
   matchedStation: RadioStation | null;
   resonanceStrength: number;
   isLocked: boolean;
-  atmosphereMode: AtmosphereMode;
-  onAtmosphereChange: (mode: AtmosphereMode) => void;
 }
 
 export function TunerControls({
@@ -35,8 +32,6 @@ export function TunerControls({
   matchedStation,
   resonanceStrength,
   isLocked,
-  atmosphereMode,
-  onAtmosphereChange,
 }: TunerControlsProps) {
   const initialRatio = Math.max(
     0,
@@ -118,54 +113,17 @@ export function TunerControls({
     ],
   }));
 
-  const isNight = atmosphereMode === 'night';
-
   return (
-    <Card style={styles.container}>
-      {/* Header Row: Judul Penala + Pill Siang/Malam */}
+    <DuoCard variant="subtle" style={styles.container}>
+      {/* Header Row: Judul Penala */}
       <View style={styles.headerRow}>
         <View style={styles.titleColumn}>
           <Text variant="titleSmall" style={styles.titleText}>
             Penala Frekuensi
           </Text>
           <Text variant="caption" color={tokens.colors.textMuted}>
-            {isNight ? 'Pantulan ionosfer (malam)' : 'Gelombang tanah (siang)'}
+            Pita siaran AM 535–1605 kHz
           </Text>
-        </View>
-
-        {/* Compact Siang/Malam Pill Switch */}
-        <View style={styles.atmoSwitch}>
-          <Pressable
-            style={[styles.atmoBtn, !isNight && styles.atmoBtnActive]}
-            onPress={() => onAtmosphereChange('day')}
-            accessibilityRole="button"
-            accessibilityLabel="Pilih waktu siang"
-          >
-            <MaterialIcons
-              name="wb-sunny"
-              size={14}
-              color={!isNight ? tokens.colors.text : tokens.colors.textMuted}
-            />
-            <Text variant="caption" style={[styles.atmoText, !isNight && styles.atmoTextActive]}>
-              Siang
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={[styles.atmoBtn, isNight && styles.atmoBtnActive]}
-            onPress={() => onAtmosphereChange('night')}
-            accessibilityRole="button"
-            accessibilityLabel="Pilih waktu malam"
-          >
-            <MaterialIcons
-              name="nightlight-round"
-              size={14}
-              color={isNight ? tokens.colors.text : tokens.colors.textMuted}
-            />
-            <Text variant="caption" style={[styles.atmoText, isNight && styles.atmoTextActive]}>
-              Malam
-            </Text>
-          </Pressable>
         </View>
       </View>
 
@@ -351,7 +309,7 @@ export function TunerControls({
             : 'Desis statis. Pilih stasiun di atas untuk mendengarkan.'}
         </Text>
       </View>
-    </Card>
+    </DuoCard>
   );
 }
 
@@ -375,35 +333,6 @@ const styles = StyleSheet.create({
   titleText: {
     fontWeight: '800',
     color: tokens.colors.text,
-  },
-  atmoSwitch: {
-    flexDirection: 'row',
-    backgroundColor: tokens.colors.surfaceContainerLow,
-    borderRadius: tokens.radii.full,
-    padding: 2,
-    borderWidth: 1,
-    borderColor: tokens.colors.border,
-  },
-  atmoBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: tokens.radii.full,
-  },
-  atmoBtnActive: {
-    backgroundColor: tokens.colors.surface,
-    elevation: 1,
-  },
-  atmoText: {
-    fontSize: 11,
-    color: tokens.colors.textMuted,
-    fontWeight: '600',
-  },
-  atmoTextActive: {
-    color: tokens.colors.text,
-    fontWeight: '700',
   },
   stationRow: {
     flexDirection: 'row',

@@ -1,66 +1,76 @@
 {
+  "passScore": 77,
+  "timePerQuestionSeconds": 30,
   "questions": [
     {
       "id": "q-001",
-      "topic": "IF",
-      "question": "IF standar penerima radio AM adalah...",
-      "options": ["10,7 MHz", "455 kHz", "1,6 MHz", "38,9 MHz"],
-      "correctIndex": 1,
-      "explanation": "Standar frekuensi antara (IF) penerima AM adalah 455 kHz.",
+      "topic": "Diagram Blok",
+      "question": "Perbedaan utama penerima Superheterodyne dibanding penerima radio langsung (Straight) adalah...",
+      "options": [
+        "Mengubah semua frekuensi siaran menjadi satu frekuensi menengah tetap (IF)",
+        "Tidak memerlukan antena untuk menangkap gelombang radio",
+        "Menghapus tahap detektor dan langsung menuju loudspeaker",
+        "Selalu menala ulang seluruh penguat RF setiap berganti pemancar"
+      ],
+      "correctIndex": 0,
+      "explanation": "Penerima Superheterodyne mencampur sinyal stasiun dengan osilator lokal menjadi frekuensi menengah tetap (IF) sehingga penguatan dan selektivitasnya jauh lebih stabil.",
       "difficulty": 1,
       "needs_review": false
     },
     {
       "id": "q-002",
       "topic": "IF",
-      "question": "IF standar penerima radio FM adalah...",
-      "options": ["10,7 MHz", "455 kHz", "98 MHz", "4,5 MHz"],
-      "correctIndex": 0,
-      "explanation": "Standar frekuensi antara (IF) penerima FM adalah 10,7 MHz.",
+      "question": "Sebuah penerima radio FM disetel ke stasiun 100 MHz dengan frekuensi menengah (IF) 10,7 MHz. Berapakah frekuensi osilator lokal (fo)?",
+      "options": ["89,3 MHz", "100,0 MHz", "110,7 MHz", "10,7 MHz"],
+      "correctIndex": 2,
+      "explanation": "Berdasarkan rumus IF = fo - fs, frekuensi osilator lokal adalah fo = fs + IF = 100 + 10,7 = 110,7 MHz.",
       "difficulty": 1,
       "needs_review": false
     },
     {
-      "id": "q-003", "topic": "Diagram Blok",
-      "question": "Blok yang mengambil kembali informasi suara dari sinyal termodulasi adalah...",
-      "options": ["Antena", "Penguat IF", "Detektor", "Osilator lokal"], "correctIndex": 2,
-      "explanation": "Detektor melakukan demodulasi. Sinyal audio kemudian diperbesar oleh penguat audio untuk menggerakkan speaker.",
-      "difficulty": 1, "needs_review": false
+      "id": "q-003",
+      "topic": "Limiter",
+      "question": "Di manakah posisi Limiter pada penerima Superheterodyne FM dan apa fungsi utamanya?",
+      "options": [
+        "Sebelum Penguat RF untuk membatasi daya catu daya",
+        "Setelah Penguat IF sebelum Diskriminator untuk meratakan amplitudo dan menekan derau",
+        "Setelah Penguat Audio untuk melindungi speaker dari suara keras",
+        "Di antara Antena dan Osilator Lokal untuk mencampur frekuensi"
+      ],
+      "correctIndex": 1,
+      "explanation": "Limiter terletak setelah Penguat IF dan sebelum Diskriminator. Karena informasi FM tersimpan pada perubahan frekuensi, meratakan puncak amplitudo membuang variasi noise sebelum didemodulasi.",
+      "difficulty": 2,
+      "needs_review": false
     },
     {
-      "id": "q-004", "topic": "IF",
-      "question": "RF AM 1000 kHz dicampur dengan LO 1455 kHz. Berapa frekuensi selisihnya?",
-      "options": ["2455 kHz", "455 kHz", "1000 kHz", "1455 kHz"], "correctIndex": 1,
-      "explanation": "Frekuensi selisih adalah 1455 - 1000 = 455 kHz, sesuai IF AM pada modul ini.",
-      "difficulty": 2, "needs_review": false
+      "id": "q-004",
+      "topic": "Standar AM",
+      "question": "Berapakah rentang frekuensi siaran dan standar frekuensi menengah (IF) pada penerima radio AM?",
+      "options": [
+        "88-108 MHz dengan IF 10,7 MHz",
+        "535-1605 kHz dengan IF 455 kHz",
+        "535-1605 MHz dengan IF 455 kHz",
+        "88-108 kHz dengan IF 21,75 MHz"
+      ],
+      "correctIndex": 1,
+      "explanation": "Sesuai standar penerima radio, siaran AM berada pada rentang 535-1605 kHz dengan frekuensi menengah (IF) tetap sebesar 455 kHz.",
+      "difficulty": 1,
+      "needs_review": false
     },
     {
-      "id": "q-005", "topic": "Limiter",
-      "question": "Mengapa limiter dipakai pada jalur FM, tetapi dilewati pada AM?",
-      "options": ["Limiter mengubah AM menjadi FM", "AM tidak membutuhkan detektor", "FM menyimpan suara pada amplitudo", "Limiter dapat merusak informasi amplitudo pada AM"], "correctIndex": 3,
-      "explanation": "Limiter menekan perubahan amplitudo. Pada FM informasi ada pada perubahan frekuensi, sedangkan pada AM informasi ada pada perubahan amplitudo.",
-      "difficulty": 2, "needs_review": false
-    },
-    {
-      "id": "q-006", "topic": "Standar AM",
-      "question": "Spasi kanal AM medium wave untuk ITU Wilayah 3 (termasuk Indonesia) adalah...",
-      "options": ["9 kHz", "200 kHz", "455 kHz", "10,7 MHz"], "correctIndex": 0,
-      "explanation": "Spasi kanal yang digunakan pada materi adalah 9 kHz. Bandwidth AM dua pita sisi adalah dua kali frekuensi audio maksimum.",
-      "difficulty": 1, "needs_review": false
-    },
-    {
-      "id": "q-007", "topic": "Standar AM",
-      "question": "Mengapa penerimaan AM jarak jauh melalui sky wave lebih memungkinkan pada malam hari?",
-      "options": ["Daya pemancar otomatis bertambah", "Frekuensi AM berubah menjadi FM", "Penyerapan lapisan D berkurang", "Antena menjadi lebih panjang"], "correctIndex": 2,
-      "explanation": "Ionisasi lapisan D berkurang setelah matahari terbenam. Penyerapan menurun sehingga gelombang dapat mencapai lapisan ionosfer lebih tinggi dan kembali ke bumi.",
-      "difficulty": 2, "needs_review": false
-    },
-    {
-      "id": "q-008", "topic": "Troubleshooting",
-      "question": "Sinyal antena normal, tetapi keluaran tuner kehilangan IF. Blok mana yang diperiksa lebih dulu?",
-      "options": ["Speaker", "Penguat audio", "Detektor", "Tuner dan osilator lokal"], "correctIndex": 3,
-      "explanation": "Telusuri blok pertama yang keluarannya abnormal meskipun masukannya normal. Kerusakan tuner dapat menyebabkan blok setelahnya hanya menerima noise.",
-      "difficulty": 2, "needs_review": false
+      "id": "q-005",
+      "topic": "Troubleshooting",
+      "question": "Jika sinyal masukan ke Penguat IF normal namun keluaran setelah Detektor tidak menghasilkan audio, bagian mana yang diperiksa lebih dulu?",
+      "options": [
+        "Antena penerima saja",
+        "Osilator lokal saja",
+        "Penguat IF atau Detektor",
+        "Kabel daya pengisi baterai"
+      ],
+      "correctIndex": 2,
+      "explanation": "Pelacakan gangguan menelusuri blok pertama yang keluarannya abnormal meski masukannya normal. Karena sinyal sudah normal sebelum Penguat IF dan hilang setelah Detektor, cek Penguat IF dan Detektor lebih dulu.",
+      "difficulty": 2,
+      "needs_review": false
     }
   ]
 }

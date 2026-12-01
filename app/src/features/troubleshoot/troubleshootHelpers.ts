@@ -146,6 +146,7 @@ export function getMascotDialogue({
   readings,
   solved,
   hasFeedback,
+  probedInDiagnose = null,
 }: {
   phase: TroubleshootPhase;
   activeProbe: RadioBlockId | null;
@@ -157,7 +158,18 @@ export function getMascotDialogue({
   readings: TroubleshootCase['readings'];
   solved: boolean;
   hasFeedback: boolean;
+  probedInDiagnose?: RadioBlockId | null;
 }): MascotDialogue {
+  const activeMeasuredIds = measured.filter(
+    (id) => !(id === 'LIM' && mode === 'AM')
+  );
+  const hasAbnormalMeasured = activeMeasuredIds.some((id) => {
+    const status = readings[id]?.status;
+    return !!status && isAbnormalStatus(status);
+  });
+  const totalMeasurable = mode === 'AM' ? AM_CHAIN.length : FM_CHAIN.length;
+  const hasUnmeasured = activeMeasuredIds.length < totalMeasurable;
+
   if (solved) {
     return {
       tag: 'RADIO KEMBALI NORMAL',
@@ -182,9 +194,60 @@ export function getMascotDialogue({
     };
   }
   if (phase === 'diagnose') {
+    if (probedInDiagnose && readings[probedInDiagnose]) {
+      const probeLabel =
+        RADIO_BLOCKS.find((block) => block.id === probedInDiagnose)?.label ??
+        'blok ini';
+      const probeReading = readings[probedInDiagnose]!;
+
+      if (probeReading.status === 'NORMAL') {
+        return {
+          tag: 'SINYAL AMAN',
+          text: `Keluaran ${probeLabel} masih normal. Ketuk blok lain yang belum diukur untuk lanjut melacak.`,
+          tone: 'neutral',
+        };
+      }
+
+      const upstreamId = getUpstreamBlockId(probedInDiagnose, mode);
+      if (
+        upstreamId &&
+        measured.includes(upstreamId) &&
+        readings[upstreamId]?.status === 'NORMAL'
+      ) {
+        return {
+          tag: 'TITIK MENCURIGAKAN',
+          text: `Masukan normal, keluaran ${probeLabel} bermasalah! Ketuk ${probeLabel} sekali lagi untuk memilihnya sebagai biang kerok.`,
+          tone: 'alert',
+        };
+      }
+      if (upstreamId && !measured.includes(upstreamId)) {
+        const upstreamLabel =
+          RADIO_BLOCKS.find((block) => block.id === upstreamId)?.label ??
+          'blok sebelumnya';
+        return {
+          tag: 'HASIL UKUR BARU',
+          text: `Keluaran ${probeLabel} bermasalah. Ketuk ${upstreamLabel} untuk memastikan sumbernya, atau ketuk ${probeLabel} lagi untuk memilihnya.`,
+          tone: 'alert',
+        };
+      }
+      return {
+        tag: 'HASIL UKUR BARU',
+        text: `Keluaran ${probeLabel} ikut terganggu. Ketuk blok lebih awal yang belum diukur untuk memastikan sumbernya.`,
+        tone: 'alert',
+      };
+    }
+
+    if (!hasAbnormalMeasured && hasUnmeasured) {
+      return {
+        tag: 'BELUM ADA GANGGUAN',
+        text: 'Semua blok yang sudah diukur masih normal. Ketuk blok yang belum diukur di bawah untuk mengeceknya dulu.',
+        tone: 'alert',
+      };
+    }
+
     return {
       tag: 'LANGKAH 2: VONIS',
-      text: 'Pilih 1 blok yang sudah kamu ukur sebagai biang kerok kerusakannya.',
+      text: 'Pilih blok terukur sebagai biang kerok. Masih ragu? Ketuk blok yang belum diukur untuk mengukurnya dulu.',
       tone: 'neutral',
     };
   }
@@ -203,12 +266,15 @@ export function getMascotDialogue({
     }
 
     if (probeReading.status === 'NORMAL') {
+      const text =
+        activeMeasuredCount < minMeasurements
+          ? `Keluaran ${probeLabel} normal. Ukur minimal 1 blok lagi untuk membandingkan.`
+          : !hasAbnormalMeasured
+          ? `Keluaran ${probeLabel} juga masih normal. Lanjut ukur blok lain sampai menemukan titik gangguan.`
+          : `Keluaran ${probeLabel} normal. Lanjut ukur blok lain atau tekan Lanjut Pilih Biang Kerok.`;
       return {
         tag: 'SINYAL AMAN',
-        text:
-          activeMeasuredCount < minMeasurements
-            ? `Keluaran ${probeLabel} normal. Ukur minimal 1 blok lagi untuk membandingkan.`
-            : `Keluaran ${probeLabel} masih normal. Lanjut ukur blok lain atau pilih biang kerok.`,
+        text,
         tone: 'neutral',
       };
     }
@@ -245,7 +311,7 @@ export function getMascotDialogue({
 
   return {
     tag: 'MULAI PELACAKAN',
-    text: `Ayo ukur minimal ${minMeasurements} blok radio dulu untuk melacak di mana sinyal mulai terganggu.`,
+    text: `Ukur minimal ${minMeasurements} blok untuk mulai membandingkan sinyal. Kamu tetap bebas mengukur blok lain kapan saja.`,
     tone: 'neutral',
   };
 }

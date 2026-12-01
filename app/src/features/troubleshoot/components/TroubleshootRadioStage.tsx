@@ -565,7 +565,7 @@ export const TroubleshootRadioStage = memo(function TroubleshootRadioStage({
               fontFamily="monospace"
             >
               {current.mode === 'AM'
-                ? '530  700  1000  1400 kHz'
+                ? '535  700  1000  1605 kHz'
                 : '88   94   100   108 MHz'}
             </SvgText>
             <Rect x={needleX} y="52" width="3" height="28" rx="1.5" fill="#EF4444" />

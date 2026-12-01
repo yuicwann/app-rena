@@ -1,22 +1,30 @@
-import React, { useRef, useState } from 'react';
-import { View, ScrollView, Pressable, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
-import { DuoCard } from '@/shared/ui/DuoCard';
-import { DuoButton } from '@/shared/ui/DuoButton';
-import { DuoBadge } from '@/shared/ui/DuoBadge';
-import { ProgressBar } from '@/shared/ui/ProgressBar';
 import { useProgressStore } from '@/store/progressStore';
 import { useAuthStore } from '@/store/authStore';
-import { QuizContentSchema } from '@/shared/content/schema';
+import { progressApi } from '@/shared/api';
+import { exitToModuleList as exitToModulesTab } from '@/shared/lib/navigation';
+import { QuizContentSchema, QuizQuestion } from '@/shared/content/schema';
 import quizContent from '@/content/quiz.json';
-import { gradeQuiz } from './gradeQuiz';
+import {
+  PASS_SCORE,
+  QUESTION_TIME_SECONDS,
+  QuizGradeResult,
+  formatTimer,
+  getTimerUrgency,
+  gradeQuiz,
+} from './gradeQuiz';
+import { QuizResultView } from './components/QuizResultView';
 
 const parsed = QuizContentSchema.safeParse(quizContent);
-const questions = parsed.success ? parsed.data.questions.filter((q) => !q.needs_review) : [];
+const fallbackQuestions: QuizQuestion[] = parsed.success
+  ? parsed.data.questions.filter((q) => !q.needs_review)
+  : [];
 
 export function EvaluasiScreen() {
   const userId = useAuthStore((state) => state.user?.id);
@@ -25,44 +33,170 @@ export function EvaluasiScreen() {
 
 function QuizSession() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const auth = useAuthStore();
   const progress = useProgressStore();
   const owned = !auth.isGuest && !!auth.user?.id && auth.user.id === progress.userId;
 
+  const [questions, setQuestions] = useState<QuizQuestion[]>(fallbackQuestions);
   const [phase, setPhase] = useState<'intro' | 'questions' | 'results'>('intro');
   const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<(number | null)[]>(questions.map(() => null));
-  const [result, setResult] = useState<ReturnType<typeof gradeQuiz> | null>(null);
+  const [timeLeft, setTimeLeft] = useState(QUESTION_TIME_SECONDS);
+  const [answers, setAnswers] = useState<(number | null)[]>(() =>
+    fallbackQuestions.map(() => null)
+  );
+  const [result, setResult] = useState<QuizGradeResult | null>(null);
+
   const submitted = useRef(false);
+  const timeLeftRef = useRef(QUESTION_TIME_SECONDS);
+  const indexRef = useRef(0);
+  const answersRef = useRef<(number | null)[]>(fallbackQuestions.map(() => null));
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    progressApi
+      .getQuizQuestions(auth.tokens?.accessToken)
+      .then((catalog) => {
+        if (cancelled || !Array.isArray(catalog?.questions) || !catalog.questions.length) {
+          return;
+        }
+        setQuestions((prev) => {
+          const merged: QuizQuestion[] = catalog.questions.map((remoteQ, idx) => {
+            const localMatch =
+              prev.find((p) => p.id === remoteQ.id) ?? fallbackQuestions[idx];
+            return {
+              id: remoteQ.id,
+              topic: remoteQ.topic,
+              question: remoteQ.question,
+              options: remoteQ.options,
+              correctIndex:
+                typeof remoteQ.correctIndex === 'number'
+                  ? remoteQ.correctIndex
+                  : localMatch?.correctIndex ?? 0,
+              explanation:
+                remoteQ.explanation ??
+                localMatch?.explanation ??
+                'Pembahasan akan ditampilkan setelah penilaian server selesai.',
+              difficulty: remoteQ.difficulty ?? localMatch?.difficulty ?? 1,
+              needs_review: false,
+            };
+          });
+          return merged;
+        });
+      })
+      .catch(() => {
+        // Fallback ke daftar soal lokal jika offline
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.tokens?.accessToken]);
+
+  const bottomBarPadding = Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 8) + 12;
   const question = questions[index];
 
+  const completeQuiz = useCallback(
+    (finalAnswers: (number | null)[]) => {
+      if (submitted.current) return;
+      submitted.current = true;
+      const scored = gradeQuiz(questions, finalAnswers);
+      setResult(scored);
+      setPhase('results');
+      scroll.current?.scrollTo({ y: 0, animated: false });
+
+      useProgressStore
+        .getState()
+        .recordQuizResult(scored.score, scored.byTopic, finalAnswers, (serverEval) => {
+          const evalWithDetails = serverEval as typeof serverEval & {
+            correctIndices?: number[];
+            explanations?: string[];
+          };
+          if (
+            Array.isArray(evalWithDetails.correctIndices) ||
+            Array.isArray(evalWithDetails.explanations)
+          ) {
+            setQuestions((prev) =>
+              prev.map((q, idx) => ({
+                ...q,
+                correctIndex:
+                  typeof evalWithDetails.correctIndices?.[idx] === 'number'
+                    ? evalWithDetails.correctIndices[idx]!
+                    : q.correctIndex,
+                explanation:
+                  typeof evalWithDetails.explanations?.[idx] === 'string'
+                    ? evalWithDetails.explanations[idx]!
+                    : q.explanation,
+              }))
+            );
+          }
+          setResult((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  correct: serverEval.correct,
+                  wrong: serverEval.wrong,
+                  unanswered: serverEval.unanswered,
+                  total: serverEval.total,
+                  score: serverEval.score,
+                  byTopic: serverEval.byTopic ?? prev.byTopic,
+                }
+              : prev
+          );
+        });
+    },
+    [questions]
+  );
+
   const start = () => {
-    setAnswers(questions.map(() => null));
-    setIndex(0);
-    setResult(null);
+    const emptyAnswers = questions.map(() => null);
+    answersRef.current = emptyAnswers;
+    indexRef.current = 0;
+    timeLeftRef.current = QUESTION_TIME_SECONDS;
     submitted.current = false;
+    setAnswers(emptyAnswers);
+    setIndex(0);
+    setTimeLeft(QUESTION_TIME_SECONDS);
+    setResult(null);
     setPhase('questions');
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
 
-  const finish = () => {
-    if (submitted.current || answers.some((answer) => answer === null)) return;
-    submitted.current = true;
-    const scored = gradeQuiz(questions, answers);
-    progress.recordQuizResult(scored.score, scored.byTopic);
-    setResult(scored);
-    setPhase('results');
-    scroll.current?.scrollTo({ y: 0, animated: false });
-  };
+  useEffect(() => {
+    if (phase !== 'questions') return;
+    const timer = setInterval(() => {
+      if (timeLeftRef.current > 1) {
+        timeLeftRef.current -= 1;
+        setTimeLeft(timeLeftRef.current);
+        return;
+      }
 
-  const exitToModuleList = () => {
-    if (typeof router.dismissTo === 'function') {
-      router.dismissTo('/(tabs)/materi');
-    } else {
-      router.push('/(tabs)/materi');
-    }
-  };
+      if (indexRef.current < questions.length - 1) {
+        const nextIdx = indexRef.current + 1;
+        indexRef.current = nextIdx;
+        timeLeftRef.current = QUESTION_TIME_SECONDS;
+        setIndex(nextIdx);
+        setTimeLeft(QUESTION_TIME_SECONDS);
+        scroll.current?.scrollTo({ y: 0, animated: false });
+      } else {
+        timeLeftRef.current = 0;
+        setTimeLeft(0);
+        completeQuiz(answersRef.current);
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [phase, index, completeQuiz, questions.length]);
+
+  const exitToModuleList = () => exitToModulesTab(router);
+
+  const urgency = getTimerUrgency(timeLeft);
+  const timerRatio = Math.max(0, Math.min(1, timeLeft / QUESTION_TIME_SECONDS));
+  const hasSelection = answers[index] !== null && answers[index] !== undefined;
+  const isLastQuestion = index === questions.length - 1;
+  const quizBest = progress.quiz.best;
+  const quizHistory = progress.quiz.history;
 
   return (
     <SafeAreaView style={styles.page} edges={['top']}>
@@ -77,10 +211,21 @@ function QuizSession() {
             <Ionicons name="arrow-back" size={20} color={tokens.colors.text} />
           </Pressable>
           <View style={styles.headerTitleCol}>
-            <Text style={styles.breadcrumb}>Modul 1 / Tahap 4</Text>
-            <Text style={styles.mainTitle}>Evaluasi Pemahaman</Text>
+            <Text style={styles.breadcrumb}>Modul 1 / Evaluasi</Text>
+            <Text style={styles.mainTitle}>Kuis Penerima Radio</Text>
           </View>
         </View>
+
+        {phase === 'questions' && questions.length > 0 && (
+          <View style={styles.segmentedBar}>
+            {questions.map((item, i) => (
+              <View
+                key={item.id}
+                style={[styles.segment, i <= index && styles.segmentActive]}
+              />
+            ))}
+          </View>
+        )}
       </View>
 
       <ScrollView
@@ -88,86 +233,139 @@ function QuizSession() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.introSection}>
-          <Text style={styles.title}>Evaluasi</Text>
-          <Text style={styles.body}>
-            Uji pemahaman setelah membaca materi dan mengamati simulasi. Nilai otomatis beserta pembahasan jawaban tampil begitu kuis selesai.
-          </Text>
-        </View>
-
         {!questions.length ? (
-          <DuoCard variant="default">
-            <Text style={styles.errorText}>
-              Soal belum tersedia. Kembali ke Materi untuk melanjutkan belajar.
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>Soal belum tersedia</Text>
+            <Text style={styles.body}>
+              Kembali ke daftar modul untuk melanjutkan pembelajaran Materi 1.
             </Text>
-          </DuoCard>
+          </View>
         ) : (
           <>
             {phase === 'intro' && (
-              <View style={styles.section}>
-                <DuoCard variant="active" style={styles.overviewCard}>
-                  <View style={styles.overviewHeader}>
-                    <DuoBadge label="KUIS PILIHAN GANDA" variant="greenPill" />
-                    <Text style={styles.targetTag}>Target Nilai : 75</Text>
-                  </View>
-
-                  <Text style={styles.heading}>
-                    {questions.length} soal pilihan ganda
+              <View style={styles.phaseWrap}>
+                <View style={styles.introHeader}>
+                  <Text style={styles.pageHeading}>Evaluasi Pemahaman</Text>
+                  <Text style={styles.body}>
+                    Uji pemahaman konsep penerima radio AM dan FM. Tiap soal dibatasi 30 detik, diikuti hasil dan pembahasan lengkap.
                   </Text>
+                </View>
+
+                <View style={styles.focalCard}>
+                  <View style={styles.ruleStrip}>
+                    <View style={styles.ruleCell}>
+                      <Text style={styles.ruleValue}>{questions.length} Soal</Text>
+                      <Text style={styles.ruleLabel}>Pilihan ganda</Text>
+                    </View>
+                    <View style={styles.ruleDivider} />
+                    <View style={styles.ruleCell}>
+                      <Text style={styles.ruleValue}>{QUESTION_TIME_SECONDS} Detik</Text>
+                      <Text style={styles.ruleLabel}>Batas tiap soal</Text>
+                    </View>
+                    <View style={styles.ruleDivider} />
+                    <View style={styles.ruleCell}>
+                      <Text style={styles.ruleValue}>Target {PASS_SCORE}</Text>
+                      <Text style={styles.ruleLabel}>Nilai lulus</Text>
+                    </View>
+                  </View>
 
                   <Text style={styles.body}>
-                    Topik mencakup Diagram Blok AM/FM, Konversi IF (455 kHz & 10,7 MHz), Limiter, Standar AM, dan Troubleshooting.
+                    Topik: Diagram Blok, IF, Limiter, Standar AM, dan Troubleshooting.
                   </Text>
 
-                  <View style={styles.scoreSummaryBox}>
-                    <Ionicons name="ribbon" size={20} color="#246303" />
-                    <Text style={styles.scoreSummaryText}>
-                      {owned && progress.quiz.best !== null
-                        ? `Nilai terbaik: ${progress.quiz.best}/100. Hasil terakhir: ${
-                            progress.quiz.history[0]?.score ?? progress.quiz.best
+                  <View
+                    style={[
+                      styles.historyRow,
+                      owned && quizBest !== null ? styles.historyRowFilled : styles.historyRowEmpty,
+                    ]}
+                  >
+                    <Ionicons
+                      name="ribbon-outline"
+                      size={18}
+                      color={owned && quizBest !== null ? '#246303' : '#526049'}
+                      accessible={false}
+                    />
+                    <Text
+                      style={[
+                        styles.historyText,
+                        owned && quizBest !== null && styles.historyTextFilled,
+                      ]}
+                    >
+                      {owned && quizBest !== null
+                        ? `Nilai terbaik: ${quizBest}/100. Hasil terakhir: ${
+                            quizHistory[0]?.score ?? quizBest
                           }/100.`
-                        : 'Belum ada nilai tersimpan.'}
+                        : 'Belum ada riwayat nilai tersimpan.'}
                     </Text>
                   </View>
-                </DuoCard>
-
-                <DuoButton
-                  label="Mulai Kuis"
-                  variant="green"
-                  size="large"
-                  icon={<Ionicons name="play" size={18} color="#FFFFFF" />}
-                  onPress={start}
-                />
-
-                <DuoButton
-                  label="Buka Simulasi"
-                  variant="white"
-                  size="medium"
-                  onPress={() => router.push('/materi/simulasi')}
-                />
+                </View>
               </View>
             )}
 
             {phase === 'questions' && question && (
-              <View style={styles.section}>
-                <View style={styles.progressWrap}>
-                  <View style={styles.progressHeader}>
-                    <Text style={styles.questionCounter}>
-                      Soal {index + 1} dari {questions.length} / {question.topic}
-                    </Text>
-                    <DuoBadge label={question.topic} variant="slate" />
+              <View style={styles.phaseWrap}>
+                <View style={styles.questionMetaWrap}>
+                  <View style={styles.questionMetaRow}>
+                    <View style={styles.counterGroup}>
+                      <Text style={styles.questionCounter}>
+                        Soal {index + 1} dari {questions.length}
+                      </Text>
+                      <Text style={styles.topicTag}>{question.topic}</Text>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.timerPill,
+                        urgency === 'warning' && styles.timerPillWarning,
+                        urgency === 'critical' && styles.timerPillCritical,
+                      ]}
+                      accessibilityLabel={`Sisa waktu ${timeLeft} detik`}
+                    >
+                      <Ionicons
+                        name="time-outline"
+                        size={16}
+                        color={
+                          urgency === 'critical'
+                            ? '#93000a'
+                            : urgency === 'warning'
+                            ? '#755b00'
+                            : '#1b1c1c'
+                        }
+                        accessible={false}
+                      />
+                      <Text
+                        style={[
+                          styles.timerText,
+                          urgency === 'warning' && styles.timerTextWarning,
+                          urgency === 'critical' && styles.timerTextCritical,
+                        ]}
+                      >
+                        {formatTimer(timeLeft)}
+                      </Text>
+                    </View>
                   </View>
-                  <ProgressBar progress={(index + 1) / questions.length} height={8} />
+
+                  <View style={styles.timerTrack}>
+                    <View
+                      style={[
+                        styles.timerFill,
+                        { width: `${timerRatio * 100}%` },
+                        urgency === 'warning' && styles.timerFillWarning,
+                        urgency === 'critical' && styles.timerFillCritical,
+                      ]}
+                    />
+                  </View>
                 </View>
 
-                <DuoCard variant="default" style={styles.questionCard}>
+                <View style={styles.focalCard}>
                   <Text style={styles.questionText}>{question.question}</Text>
-                </DuoCard>
+                </View>
 
                 <View style={styles.optionsList}>
                   {question.options.map((option, optionIndex) => {
                     const letter = String.fromCharCode(65 + optionIndex);
                     const isSelected = answers[index] === optionIndex;
+
                     return (
                       <Pressable
                         key={`${question.id}-${optionIndex}`}
@@ -179,13 +377,13 @@ function QuizSession() {
                           isSelected && styles.optionCardSelected,
                           pressed && styles.pressed,
                         ]}
-                        onPress={() =>
-                          setAnswers((previous) =>
-                            previous.map((answer, i) =>
-                              i === index ? optionIndex : answer
-                            )
-                          )
-                        }
+                        onPress={() => {
+                          const nextAnswers = answers.map((answer, i) =>
+                            i === index ? optionIndex : answer
+                          );
+                          answersRef.current = nextAnswers;
+                          setAnswers(nextAnswers);
+                        }}
                       >
                         <View
                           style={[
@@ -208,160 +406,132 @@ function QuizSession() {
                             isSelected && styles.optionTextSelected,
                           ]}
                         >
-                          {letter}. {option}
+                          {option}
                         </Text>
+                        {isSelected && (
+                          <Ionicons
+                            name="checkmark-circle"
+                            size={20}
+                            color="#2b6c00"
+                            accessible={false}
+                          />
+                        )}
                       </Pressable>
                     );
                   })}
                 </View>
-
-                <DuoButton
-                  label={
-                    index === questions.length - 1
-                      ? 'Selesai & Lihat Nilai'
-                      : 'Soal Berikutnya'
-                  }
-                  variant="green"
-                  size="large"
-                  disabled={answers[index] === null}
-                  onPress={() => {
-                    if (index === questions.length - 1) {
-                      finish();
-                    } else {
-                      setIndex(index + 1);
-                      scroll.current?.scrollTo({ y: 0, animated: false });
-                    }
-                  }}
-                />
-
-                {index > 0 && (
-                  <DuoButton
-                    label="Soal Sebelumnya"
-                    variant="white"
-                    size="medium"
-                    onPress={() => setIndex(index - 1)}
-                  />
-                )}
               </View>
             )}
 
             {phase === 'results' && result && (
-              <View style={styles.section}>
-                <DuoCard
-                  variant="default"
-                  style={[
-                    styles.resultBanner,
-                    result.score >= 75 ? styles.resultPass : styles.resultRetry,
-                  ]}
-                >
-                  <View style={styles.resultTopRow} accessibilityLiveRegion="polite">
-                    <View>
-                      <Text style={styles.resultLabel}>NILAI AKHIR</Text>
-                      <Text style={styles.resultScore}>{result.score}/100</Text>
-                    </View>
-                    <DuoBadge
-                      label={result.score >= 75 ? 'LULUS TARGET' : 'PERLU LATIHAN'}
-                      variant={result.score >= 75 ? 'greenPill' : 'amber'}
-                    />
-                  </View>
-
-                  <Text style={styles.heading}>
-                    {result.score >= 75 ? 'Target tercapai' : 'Masih bisa ditingkatkan'}
-                  </Text>
-
-                  <Text style={styles.body}>
-                    {result.correct} dari {questions.length} jawaban benar.{' '}
-                    {result.score >= 75
-                      ? 'Tinjau pembahasan untuk menguatkan pemahamanmu.'
-                      : 'Pelajari pembahasan di bawah, lalu coba lagi saat siap.'}
-                  </Text>
-
-                  <View style={styles.topicGrid}>
-                    {Object.entries(result.byTopic).map(([topic, stat]) => (
-                      <View key={topic} style={styles.topicStatPill}>
-                        <Text style={styles.topicStatLabel}>{topic}</Text>
-                        <Text style={styles.topicStatValue}>
-                          {stat.correct}/{stat.total}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </DuoCard>
-
-                <Text style={styles.heading}>Pembahasan jawaban</Text>
-
-                {questions.map((item, i) => {
-                  const isCorrect = answers[i] === item.correctIndex;
-                  return (
-                    <DuoCard
-                      key={item.id}
-                      variant="default"
-                      style={[
-                        styles.reviewCard,
-                        isCorrect ? styles.reviewCardCorrect : styles.reviewCardWrong,
-                      ]}
-                    >
-                      <View style={styles.reviewHeader}>
-                        <Text
-                          style={[
-                            styles.reviewStatus,
-                            isCorrect ? styles.statusCorrectText : styles.statusWrongText,
-                          ]}
-                        >
-                          {i + 1}. {isCorrect ? 'Benar' : 'Salah'} / {item.topic}
-                        </Text>
-                        <Ionicons
-                          name={isCorrect ? 'checkmark-circle' : 'close-circle'}
-                          size={20}
-                          color={isCorrect ? '#1E5000' : '#93000A'}
-                        />
-                      </View>
-
-                      <Text style={styles.reviewQuestion}>{item.question}</Text>
-
-                      <View style={styles.answerCompareBox}>
-                        <Text style={styles.answerRow}>
-                          Jawabanmu: {item.options[answers[i]!]}
-                        </Text>
-                        <Text style={styles.correctAnswerRow}>
-                          Jawaban benar: {item.options[item.correctIndex]}
-                        </Text>
-                      </View>
-
-                      <Text style={styles.explanationText}>{item.explanation}</Text>
-                    </DuoCard>
-                  );
-                })}
-
-                <DuoButton
-                  label="Ulangi Kuis"
-                  variant="green"
-                  size="large"
-                  icon={<Ionicons name="refresh" size={18} color="#FFFFFF" />}
-                  onPress={start}
-                />
-              </View>
+              <QuizResultView
+                questions={questions}
+                answers={answers}
+                result={result}
+              />
             )}
           </>
         )}
 
-        {auth.isGuest && (
+        {auth.isGuest && phase !== 'questions' && (
           <View style={styles.guestNotice}>
             <Text style={styles.guestNoticeText}>
               Mode tamu: nilai hanya tampil selama sesi ini dan tidak disimpan ke akun.
             </Text>
           </View>
         )}
-
-        {phase !== 'questions' && (
-          <DuoButton
-            label="Kembali ke Materi"
-            variant="white"
-            size="medium"
-            onPress={() => router.push('/(tabs)/materi')}
-          />
-        )}
       </ScrollView>
+
+      {questions.length > 0 && (
+        <View style={[styles.bottomControlBar, { paddingBottom: bottomBarPadding }]}>
+          <View style={styles.bottomControlContent}>
+            {phase === 'intro' && (
+              <>
+                <Pressable
+                  onPress={exitToModuleList}
+                  style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Kembali"
+                >
+                  <Text style={styles.secondaryButtonText}>Kembali</Text>
+                </Pressable>
+                <Pressable
+                  onPress={start}
+                  style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Mulai Kuis"
+                >
+                  <Ionicons name="play" size={18} color="#ffffff" accessible={false} />
+                  <Text style={styles.primaryButtonText}>Mulai Kuis</Text>
+                </Pressable>
+              </>
+            )}
+
+            {phase === 'questions' && (
+              <Pressable
+                onPress={() => {
+                  if (isLastQuestion) {
+                    completeQuiz(answers);
+                  } else {
+                    const nextIdx = index + 1;
+                    indexRef.current = nextIdx;
+                    timeLeftRef.current = QUESTION_TIME_SECONDS;
+                    setIndex(nextIdx);
+                    setTimeLeft(QUESTION_TIME_SECONDS);
+                    scroll.current?.scrollTo({ y: 0, animated: false });
+                  }
+                }}
+                disabled={!hasSelection}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  !hasSelection && styles.primaryButtonDisabled,
+                  pressed && hasSelection && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={isLastQuestion ? 'Selesai & Lihat Nilai' : 'Soal Berikutnya'}
+                accessibilityState={{ disabled: !hasSelection }}
+              >
+                <Text
+                  style={[
+                    styles.primaryButtonText,
+                    !hasSelection && styles.primaryButtonDisabledText,
+                  ]}
+                >
+                  {isLastQuestion ? 'Selesai & Lihat Nilai' : 'Soal Berikutnya'}
+                </Text>
+                <Ionicons
+                  name="arrow-forward"
+                  size={18}
+                  color={hasSelection ? '#ffffff' : '#526049'}
+                  accessible={false}
+                />
+              </Pressable>
+            )}
+
+            {phase === 'results' && (
+              <>
+                <Pressable
+                  onPress={exitToModuleList}
+                  style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Kembali ke Materi"
+                >
+                  <Text style={styles.secondaryButtonText}>Kembali ke Materi</Text>
+                </Pressable>
+                <Pressable
+                  onPress={start}
+                  style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Ulangi Kuis"
+                >
+                  <Ionicons name="refresh" size={18} color="#ffffff" accessible={false} />
+                  <Text style={styles.primaryButtonText}>Ulangi Kuis</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -372,12 +542,13 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colors.background,
   },
   topAppBar: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#ffffff',
     borderBottomWidth: 1.5,
-    borderBottomColor: tokens.colors.border,
+    borderBottomColor: '#e2e8f0',
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 12,
+    gap: 10,
   },
   topRow: {
     flexDirection: 'row',
@@ -392,13 +563,13 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: '#F5F3F3',
+    backgroundColor: '#f5f3f3',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: tokens.colors.border,
+    borderColor: '#e2e8f0',
     borderBottomWidth: 3,
-    borderBottomColor: tokens.colors.borderDark,
+    borderBottomColor: '#cbd5e1',
   },
   headerTitleCol: {
     flex: 1,
@@ -415,28 +586,42 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: tokens.colors.text,
   },
+  segmentedBar: {
+    flexDirection: 'row',
+    gap: 6,
+    paddingTop: 2,
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+  },
+  segment: {
+    flex: 1,
+    height: 7,
+    borderRadius: 9999,
+    backgroundColor: '#e5e5e5',
+  },
+  segmentActive: {
+    backgroundColor: '#58cc02',
+  },
   content: {
     width: '100%',
     maxWidth: 680,
     alignSelf: 'center',
-    paddingHorizontal: tokens.spacing.lg,
-    paddingTop: tokens.spacing.md,
-    paddingBottom: 48,
+    paddingHorizontal: 16,
+    paddingTop: 20,
+    paddingBottom: 32,
+    gap: 20,
+  },
+  phaseWrap: {
     gap: 18,
   },
-  introSection: {
+  introHeader: {
     gap: 6,
   },
-  title: {
+  pageHeading: {
     fontSize: 26,
     lineHeight: 32,
     fontWeight: '900',
-    color: tokens.colors.text,
-  },
-  heading: {
-    fontSize: 18,
-    lineHeight: 25,
-    fontWeight: '800',
     color: tokens.colors.text,
   },
   body: {
@@ -444,56 +629,159 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: tokens.colors.textSecondary,
   },
-  section: {
+  emptyCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 18,
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '800',
+    color: tokens.colors.text,
+  },
+  focalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: '#e2e8f0',
+    borderBottomWidth: 4,
+    borderBottomColor: '#cbd5e1',
+    padding: 18,
     gap: 14,
   },
-  overviewCard: {
-    gap: 12,
-  },
-  overviewHeader: {
+  ruleStrip: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
+    backgroundColor: '#f5f3f3',
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
   },
-  targetTag: {
-    fontSize: 12,
-    fontWeight: '800',
+  ruleCell: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  ruleDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: '#e2e8f0',
+  },
+  ruleValue: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '900',
+    color: tokens.colors.text,
+  },
+  ruleLabel: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '700',
     color: '#526049',
   },
-  scoreSummaryBox: {
+  historyRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    padding: 12,
     borderRadius: 12,
-    backgroundColor: '#EEFCE6',
+    padding: 12,
   },
-  scoreSummaryText: {
+  historyRowEmpty: {
+    backgroundColor: '#f5f3f3',
+  },
+  historyRowFilled: {
+    backgroundColor: '#eefce6',
+  },
+  historyText: {
     flex: 1,
     fontSize: 13,
     lineHeight: 19,
     fontWeight: '700',
-    color: '#1E5000',
+    color: '#526049',
   },
-  progressWrap: {
-    gap: 8,
+  historyTextFilled: {
+    color: '#246303',
   },
-  progressHeader: {
+  questionMetaWrap: {
+    gap: 10,
+  },
+  questionMetaRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
+  counterGroup: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    gap: 8,
+  },
   questionCounter: {
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '900',
+    color: tokens.colors.text,
+  },
+  topicTag: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700',
     color: '#526049',
   },
-  questionCard: {
-    paddingVertical: 18,
+  timerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#f5f3f3',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  timerPillWarning: {
+    backgroundColor: '#fffbea',
+    borderColor: '#e5c158',
+  },
+  timerPillCritical: {
+    backgroundColor: '#fff2f0',
+    borderColor: '#f5b5b0',
+  },
+  timerText: {
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: '900',
+    color: tokens.colors.text,
+    fontVariant: ['tabular-nums'],
+  },
+  timerTextWarning: {
+    color: '#755b00',
+  },
+  timerTextCritical: {
+    color: '#93000a',
+  },
+  timerTrack: {
+    height: 5,
+    borderRadius: 9999,
+    backgroundColor: '#e2e8f0',
+    overflow: 'hidden',
+  },
+  timerFill: {
+    height: 5,
+    borderRadius: 9999,
+    backgroundColor: '#2b6c00',
+  },
+  timerFillWarning: {
+    backgroundColor: '#c79a00',
+  },
+  timerFillCritical: {
+    backgroundColor: '#ba1a1a',
   },
   questionText: {
     fontSize: 18,
@@ -508,186 +796,127 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 58,
+    minHeight: 56,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderRadius: tokens.radii.lg,
-    borderWidth: 2,
-    borderColor: tokens.colors.border,
-    borderBottomWidth: 4,
-    borderBottomColor: tokens.colors.borderDark,
-    backgroundColor: tokens.colors.surface,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
   },
   optionCardSelected: {
-    borderColor: '#2B6C00',
-    borderBottomColor: '#2B6C00',
-    backgroundColor: '#EEFCE6',
-  },
-  pressed: {
-    transform: [{ translateY: 1 }],
-    opacity: 0.9,
+    borderWidth: 2,
+    borderColor: '#2b6c00',
+    backgroundColor: '#eefce6',
   },
   letterBadge: {
     width: 30,
     height: 30,
     borderRadius: 10,
-    backgroundColor: '#EFEDED',
+    backgroundColor: '#f5f3f3',
     alignItems: 'center',
     justifyContent: 'center',
   },
   letterBadgeSelected: {
-    backgroundColor: '#58CC02',
+    backgroundColor: '#2b6c00',
   },
   letterText: {
     fontSize: 13,
+    lineHeight: 17,
     fontWeight: '800',
-    color: '#526049',
+    color: tokens.colors.text,
   },
   letterTextSelected: {
-    color: '#FFFFFF',
+    color: '#ffffff',
   },
   optionText: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 14.5,
     lineHeight: 21,
     fontWeight: '600',
     color: tokens.colors.text,
   },
   optionTextSelected: {
     fontWeight: '800',
-    color: '#1E5000',
-  },
-  resultBanner: {
-    gap: 10,
-  },
-  resultPass: {
-    backgroundColor: '#EEFCE6',
-    borderColor: '#58CC02',
-    borderBottomColor: '#46A302',
-  },
-  resultRetry: {
-    backgroundColor: '#FFFBEA',
-    borderColor: '#F59E0B',
-    borderBottomColor: '#D97706',
-  },
-  resultTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  resultLabel: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#526049',
-    letterSpacing: 0.4,
-  },
-  resultScore: {
-    fontSize: 34,
-    lineHeight: 40,
-    fontWeight: '900',
-    color: tokens.colors.text,
-  },
-  topicGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
-  },
-  topicStatPill: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: tokens.colors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    gap: 2,
-  },
-  topicStatLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#526049',
-  },
-  topicStatValue: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: tokens.colors.text,
-  },
-  reviewCard: {
-    gap: 10,
-  },
-  reviewCardCorrect: {
-    borderColor: '#86EFAC',
-    borderBottomColor: '#4ADE80',
-    backgroundColor: '#FFFFFF',
-  },
-  reviewCardWrong: {
-    borderColor: '#FCA5A5',
-    borderBottomColor: '#F87171',
-    backgroundColor: '#FFFFFF',
-  },
-  reviewHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  reviewStatus: {
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  statusCorrectText: {
-    color: '#1E5000',
-  },
-  statusWrongText: {
-    color: '#93000A',
-  },
-  reviewQuestion: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontWeight: '800',
-    color: tokens.colors.text,
-  },
-  answerCompareBox: {
-    backgroundColor: '#F5F3F3',
-    borderRadius: 10,
-    padding: 10,
-    gap: 4,
-  },
-  answerRow: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: tokens.colors.textSecondary,
-    fontWeight: '600',
-  },
-  correctAnswerRow: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: '#1E5000',
-    fontWeight: '800',
-  },
-  explanationText: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: tokens.colors.textSecondary,
-  },
-  errorText: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#93000A',
-    fontWeight: '700',
+    color: '#1e5000',
   },
   guestNotice: {
     padding: 12,
-    borderRadius: tokens.radii.md,
-    backgroundColor: '#FFFBEA',
-    borderWidth: 1.5,
-    borderColor: '#FDE68A',
+    borderRadius: 12,
+    backgroundColor: '#fffbea',
+    borderWidth: 1,
+    borderColor: '#e5c158',
   },
   guestNoticeText: {
     fontSize: 13,
     lineHeight: 19,
     fontWeight: '700',
-    color: '#92400E',
+    color: '#755b00',
+  },
+  bottomControlBar: {
+    backgroundColor: '#ffffff',
+    borderTopWidth: 1.5,
+    borderTopColor: '#e2e8f0',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  bottomControlContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+    gap: 10,
+  },
+  secondaryButton: {
+    minHeight: 50,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: '#ffffff',
+    borderWidth: 2,
+    borderColor: '#e2e8f0',
+    borderBottomWidth: 4,
+    borderBottomColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryButtonText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '800',
+    color: tokens.colors.textSecondary,
+  },
+  primaryButton: {
+    flex: 1,
+    minHeight: 50,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: '#2b6c00',
+    borderBottomWidth: 4,
+    borderBottomColor: '#1e5000',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryButtonDisabled: {
+    backgroundColor: '#e9e8e7',
+    borderBottomWidth: 2,
+    borderBottomColor: '#cbd5e1',
+  },
+  primaryButtonText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  primaryButtonDisabledText: {
+    color: '#526049',
+  },
+  pressed: {
+    transform: [{ translateY: 1 }],
+    opacity: 0.92,
   },
 });

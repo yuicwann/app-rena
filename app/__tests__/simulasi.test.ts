@@ -4,7 +4,6 @@ import {
   FREQ_MAX_KHZ,
   calculateCapacitancePf,
   getResonanceMatch,
-  ATMOSPHERE_MODES,
   RECEPTION_STAGES,
 } from '../src/features/simulasi/constants/receptionConstants';
 import {
@@ -92,18 +91,11 @@ describe('Radio Reception Simulation Physics & Formulas', () => {
     expect(RECEPTION_STAGES[0]?.stepNumber).toBe(1);
     expect(RECEPTION_STAGES[4]?.stepNumber).toBe(5);
   });
-
-  it('defines Day and Night atmospheric propagation with correct physical layers', () => {
-    expect(ATMOSPHERE_MODES.day.layerHighlight).toContain('Lapisan D');
-    expect(ATMOSPHERE_MODES.day.title).toContain('Gelombang Tanah');
-
-    expect(ATMOSPHERE_MODES.night.layerHighlight).toContain('Lapisan F');
-    expect(ATMOSPHERE_MODES.night.title).toContain('Gelombang Langit');
-  });
 });
 
 describe('Oscilloscope & Superheterodyne Simulation Specifications', () => {
-  it('defines standard Intermediate Frequency (IF) for AM and FM', () => {
+  it('defines standard Intermediate Frequency (IF) and band range for AM and FM', () => {
+    expect(MODULATION_CONFIGS.AM.freqRangeText).toBe('535 – 1605 kHz');
     expect(MODULATION_CONFIGS.AM.standardIF).toBe('455 kHz');
     expect(MODULATION_CONFIGS.AM.standardIFValueKHz).toBe(455);
 

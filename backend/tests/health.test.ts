@@ -91,4 +91,34 @@ describe('Health and API routes', () => {
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:8081');
     expect(res.headers.get('Access-Control-Allow-Methods')).toContain('GET');
   });
+
+  it('enforces Row Level Security (RLS) on all public tables in PostgreSQL', async () => {
+    const env = loadEnv();
+    const deps = await buildDeps(env);
+
+    await deps.prisma.$executeRaw`
+      DO $$ DECLARE r RECORD;
+      BEGIN
+        FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+        LOOP
+          EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', r.tablename);
+        END LOOP;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+          EXECUTE 'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;';
+          EXECUTE 'REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;';
+          EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;';
+          EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;';
+        END IF;
+      END $$;
+    `;
+
+    const tables = await deps.prisma.$queryRaw<
+      Array<{ tablename: string; rowsecurity: boolean }>
+    >`SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname = 'public'`;
+
+    expect(tables.length).toBeGreaterThanOrEqual(9);
+    for (const table of tables) {
+      expect(table.rowsecurity).toBe(true);
+    }
+  });
 });

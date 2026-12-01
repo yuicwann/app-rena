@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { DuoTextInput } from '@/shared/ui/DuoTextInput';
 import { DuoSelect } from '@/shared/ui/DuoSelect';
 import { DuoButton } from '@/shared/ui/DuoButton';
 import { DuoAlert } from '@/shared/ui/DuoAlert';
+import { FIXED_CLASSES } from '@/shared/constants/classes';
 import { useAuthStore } from '@/store/authStore';
-import { authApi } from '@/shared/api';
 import { tokens } from '@/shared/theme/tokens';
 
 export interface LoginFormProps {
@@ -13,15 +13,6 @@ export interface LoginFormProps {
   initialClassName?: string;
   initialUsername?: string;
 }
-
-const DEFAULT_CLASSES = [
-  'XII TAV 1',
-  'XII TAV 2',
-  'XI TAV 1',
-  'XI TAV 2',
-  'X TAV 1',
-  'X TAV 2',
-];
 
 export function LoginForm({
   onSuccess,
@@ -33,7 +24,6 @@ export function LoginForm({
   const [username, setUsername] = useState(initialUsername);
   const [password, setPassword] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [classOptions, setClassOptions] = useState<string[]>(DEFAULT_CLASSES);
 
   const [prevInitialClassName, setPrevInitialClassName] = useState(initialClassName);
   const [prevInitialUsername, setPrevInitialUsername] = useState(initialUsername);
@@ -53,23 +43,6 @@ export function LoginForm({
   const isLoading = useAuthStore((s) => s.isLoading);
   const serverError = useAuthStore((s) => s.error);
   const clearError = useAuthStore((s) => s.clearError);
-
-  useEffect(() => {
-    let isMounted = true;
-    authApi
-      .getClasses()
-      .then((classes) => {
-        if (isMounted && classes && classes.length > 0) {
-          const fetchedNames = classes.map((c) => c.name);
-          const merged = Array.from(new Set([...fetchedNames, ...DEFAULT_CLASSES]));
-          setClassOptions(merged);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   const handleSubmit = async () => {
     setValidationError(null);
@@ -168,14 +141,14 @@ export function LoginForm({
         label="Nama Kelas"
         placeholder="Pilih kelas"
         value={className}
-        options={classOptions}
+        options={[...FIXED_CLASSES]}
         onSelect={(val) => {
           setClassName(val);
           if (validationError) setValidationError(null);
+          if (serverError) clearError();
         }}
         leftIcon="school-outline"
-        allowCustom={true}
-        customPlaceholder="Nama kelas"
+        allowCustom={false}
       />
 
       {/* 2. Nama Siswa (Wajib Diisi) */}
@@ -186,6 +159,7 @@ export function LoginForm({
         onChangeText={(text) => {
           setUsername(text);
           if (validationError) setValidationError(null);
+          if (serverError) clearError();
         }}
         leftIcon="person-outline"
         autoCapitalize="words"

@@ -1,260 +1,462 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, GestureResponderEvent, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import {
+  Alert,
+  GestureResponderEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Text } from '@/shared/ui/Text';
-import { tokens } from '@/shared/theme/tokens';
-import { clamp } from '@/shared/lib/clamp';
 import { useAuthStore } from '@/store/authStore';
 import { useProgressStore } from '@/store/progressStore';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
+import { tokens } from '@/shared/theme/tokens';
+import { Text } from '@/shared/ui/Text';
+import { MateriLessonShell } from '../components/MateriLessonShell';
 import { lessonStyles } from '../components/lessonStyles';
-import { PropagationCanvas } from '../components/tahap4/PropagationCanvas';
-import { getAtmosphere } from '../components/tahap4/propagation';
-
-const AM_SPECS = [
-  ['Pita MW pada materi', '535-1605 kHz'],
-  ['Spasi kanal (ITU Wilayah 3)', '9 kHz'],
-  ['Rambatan', 'Ground & sky wave'],
-  ['Frekuensi audio maksimum', '4.5 kHz'],
-];
+import { IfConceptStepsSection } from '../components/tahap2/IfConceptStepsSection';
+import { MixerLpfMonitor } from '../components/tahap2/MixerLpfMonitor';
+import { StandardFrequencyTableSection } from '../components/tahap2/StandardFrequencyTableSection';
+import { WorkedExamplesSection } from '../components/tahap2/WorkedExamplesSection';
+import {
+  IF_BAND_CONFIG,
+  IfBand,
+  calculateIfConversion,
+  formatBandValue,
+} from '../components/tahap2/tahap2Data';
 
 export function MateriAjarTopik4Screen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const [hour, setHour] = useState(12);
-  const [trackWidth, setTrackWidth] = useState(0);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [labOffsetY, setLabOffsetY] = useState(0);
+
+  const [band, setBand] = useState<IfBand>('am');
+  const [fs, setFs] = useState<number>(IF_BAND_CONFIG.am.defaultFs);
+  const [trackWidth, setTrackWidth] = useState(1);
   const [paused, setPaused] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(true);
-  const [pulse, setPulse] = useState(0);
-  const [pulseResult, setPulseResult] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const submitting = useRef(false);
-  const isGuest = useAuthStore((state) => state.isGuest);
+  const reducedMotion = useReducedMotion();
+
+  const completedSteps = useProgressStore((state) => state.completedSteps);
   const completeStep = useProgressStore((state) => state.completeStep);
-  const isCompleted = useProgressStore((state) => state.completedSteps.includes('m1-s4'));
-  const atmosphere = getAtmosphere(hour);
-  const bottomPadding = Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 8) + 12;
+  const isGuest = useAuthStore((state) => state.isGuest);
+  const isAlreadyCompleted = completedSteps.includes('m1-s4');
 
-  useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-      if (mounted) setReducedMotion(value);
-    }).catch(() => undefined);
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducedMotion);
-    return () => {
-      mounted = false;
-      subscription.remove();
-    };
-  }, []);
+  const config = IF_BAND_CONFIG[band];
+  const result = calculateIfConversion(band, fs);
 
-  const changeHour = (value: number) => {
-    setHour(getAtmosphere(value).hour);
-    setPulseResult('');
+  const changeBand = (nextBand: IfBand) => {
+    setBand(nextBand);
+    setFs(IF_BAND_CONFIG[nextBand].defaultFs);
   };
-  const changeTimeFromTouch = (event: GestureResponderEvent) => {
-    if (trackWidth > 0) changeHour(6 + clamp(event.nativeEvent.locationX / trackWidth, 0, 1) * 18);
+
+  const updateFromPosition = (position: number) => {
+    const nextRatio = Math.max(0, Math.min(1, position / Math.max(trackWidth, 1)));
+    const rawValue = config.min + nextRatio * (config.max - config.min);
+    setFs(calculateIfConversion(band, rawValue).fs);
   };
-  const firePulse = () => {
-    setPulse((value) => value + 1);
-    setPulseResult(atmosphere.isNight
-      ? 'Pulsa diterima RX lokal melalui ground wave dan RX jauh melalui sky wave.'
-      : 'Pulsa diterima RX lokal. Jalur menuju RX jauh teredam di lapisan D.');
+
+  const handleTrackPress = (event: GestureResponderEvent) => {
+    updateFromPosition(event.nativeEvent.locationX);
   };
-  const finish = async () => {
-    if (submitting.current) return;
+
+  const stepFs = (direction: -1 | 1) => {
+    setFs(calculateIfConversion(band, result.fs + direction * config.step).fs);
+  };
+
+  const loadExample = (targetBand: IfBand, targetFs: number) => {
+    setBand(targetBand);
+    setFs(calculateIfConversion(targetBand, targetFs).fs);
+    scrollRef.current?.scrollTo({ y: Math.max(0, labOffsetY - 12), animated: false });
+  };
+
+  const continueToTopic5 = () => {
     if (isGuest) {
-      setError('Masuk dengan akun kelas untuk menyimpan progres belajar.');
+      Alert.alert('Masuk akun kelas', 'Masuk untuk menyimpan progres belajar.');
       return;
     }
-    if (isCompleted) {
-      router.dismissTo('/materi/simulasi');
-      return;
+    if (!isAlreadyCompleted) {
+      // The store saves locally before syncing; changing topics need not wait for the network.
+      void completeStep('m1-s4', undefined, 'modul-1').catch(() => {
+        Alert.alert('Progres belum tersimpan', 'Buka ulang Materi 4 untuk mencoba lagi.');
+      });
     }
-    submitting.current = true;
-    setIsSubmitting(true);
-    setError('');
-    try {
-      const result = await completeStep('m1-s4', undefined, 'modul-1');
-      if (result.success) router.dismissTo('/materi/simulasi');
-      else setError(result.error || 'Progres belum tersimpan. Silakan coba lagi.');
-    } catch {
-      setError('Progres belum tersimpan. Silakan coba lagi.');
-    } finally {
-      submitting.current = false;
-      setIsSubmitting(false);
-    }
+    router.push('/materi/tahap-5');
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.topAppBar}>
-        <View style={styles.topRow}>
-          <Pressable onPress={() => router.dismissTo('/(tabs)/materi')} style={({ pressed }) => [styles.backButton, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Keluar ke Daftar Modul">
-            <Ionicons name="arrow-back" size={20} color={tokens.colors.text} />
-          </Pressable>
-          <View style={styles.headerTitleCol}>
-            <Text style={styles.breadcrumb}>Modul 1 / Materi 4</Text>
-            <Text style={styles.mainTitle}>Teori Penerima Radio</Text>
-          </View>
-        </View>
-        <View style={styles.segmentedBar}>
-          <View style={[styles.segment, styles.segmentActive]} />
-          <View style={[styles.segment, styles.segmentActive]} />
-          <View style={[styles.segment, styles.segmentActive]} />
-          <View style={[styles.segment, styles.segmentActive]} />
-        </View>
-      </View>
-
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.introduction}>
-          <Text style={styles.topicHeading}>Propagasi Gelombang AM</Text>
-          <Text style={styles.explanation}>Bandingkan ground wave dan sky wave pada siang dan malam hari.</Text>
+    <MateriLessonShell
+      step={4}
+      breadcrumb="Modul 1 / Materi 4"
+      scrollRef={scrollRef}
+      contentStyle={styles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+      prevLabel="Materi 3"
+      prevAccessibilityLabel="Kembali ke Materi 3"
+      onPrev={() => router.dismissTo('/materi/tahap-3')}
+      nextLabel="Lanjut Materi 5"
+      nextAccessibilityLabel="Lanjut ke Materi 5"
+      onNext={continueToTopic5}
+    >
+        <View style={lessonStyles.introduction}>
+          <Text style={lessonStyles.topicHeading}>IF &amp; Standar Frekuensi</Text>
+          <Text style={lessonStyles.explanation}>
+            Radio superheterodyne mengubah setiap frekuensi stasiun menjadi satu frekuensi menengah (IF) yang tetap agar sinyal lebih mudah diperkuat dan disaring.
+          </Text>
         </View>
 
-        <View style={styles.simulator}>
-          <View style={styles.modeRow}>
-            <Text style={styles.controlLabel}>Waktu atmosfer</Text>
-            <View style={styles.modeToggle}>
-              <Pressable onPress={() => changeHour(12)} style={({ pressed }) => [styles.modeChip, !atmosphere.isNight && styles.modeChipActive, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Pilih siang hari" accessibilityState={{ selected: !atmosphere.isNight }}>
-                <Text style={[styles.modeText, !atmosphere.isNight && styles.modeTextActive]}>Siang</Text>
-              </Pressable>
-              <Pressable onPress={() => changeHour(22)} style={({ pressed }) => [styles.modeChip, atmosphere.isNight && styles.modeChipActive, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Pilih malam hari" accessibilityState={{ selected: atmosphere.isNight }}>
-                <Text style={[styles.modeText, atmosphere.isNight && styles.modeTextActive]}>Malam</Text>
-              </Pressable>
-            </View>
-          </View>
+        <IfConceptStepsSection />
 
-          <View style={styles.monitor}>
-            <View style={styles.monitorHeader}>
-              <View style={styles.monitorTitle}><Text style={styles.monitorLabel}>Pemancar AM 999 kHz</Text></View>
-              <Pressable onPress={() => setPaused((value) => !value)} disabled={reducedMotion} style={({ pressed }) => [styles.playButton, reducedMotion && styles.buttonDisabled, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel={paused || reducedMotion ? 'Putar propagasi' : 'Jeda propagasi'} accessibilityState={{ disabled: reducedMotion }}>
-                <Ionicons name={paused || reducedMotion ? 'play' : 'pause'} size={18} color="#ffffff" />
-                <Text style={styles.playButtonText}>{paused || reducedMotion ? 'Putar' : 'Jeda'}</Text>
-              </Pressable>
-            </View>
-            <PropagationCanvas atmosphere={atmosphere} paused={paused || reducedMotion} pulse={pulse} />
-            <Text style={styles.monitorLegend}>Hijau: ground wave. Kuning: sky wave. Tanda silang: penyerapan di lapisan D.</Text>
-          </View>
-          {reducedMotion && <Text style={styles.legend}>Animasi dijeda mengikuti pengaturan kurangi gerakan perangkat.</Text>}
+        <View
+          style={styles.labSection}
+          onLayout={(event) => setLabOffsetY(event.nativeEvent.layout.y)}
+        >
+          <Text style={lessonStyles.sectionTitle}>2. Simulasi Mixer dan LPF</Text>
+          <Text style={lessonStyles.explanation}>
+            Coba pindah stasiun di pita AM atau FM. Perhatikan nilai fo + fs yang dibuang LPF, sementara nilai IF tidak pernah berubah.
+          </Text>
 
-          <View style={styles.timeControl}>
-            <View style={styles.modeRow}>
-              <View style={styles.introduction}>
-                <Text style={styles.controlLabel}>Jam atmosfer</Text>
-                <Text style={styles.legend}>{atmosphere.period}</Text>
+          <View style={lessonStyles.simulator}>
+            <View style={lessonStyles.modeRow}>
+              <Text style={lessonStyles.controlLabel}>Pita siaran</Text>
+              <View style={lessonStyles.modeToggle}>
+                <Pressable
+                  onPress={() => changeBand('am')}
+                  style={({ pressed }) => [
+                    lessonStyles.modeChip,
+                    band === 'am' && styles.modeChipActive,
+                    pressed && lessonStyles.buttonPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pilih Mode AM"
+                  accessibilityState={{ selected: band === 'am' }}
+                >
+                  <Text style={[lessonStyles.modeText, band === 'am' && lessonStyles.modeTextActive]}>
+                    AM
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => changeBand('fm')}
+                  style={({ pressed }) => [
+                    lessonStyles.modeChip,
+                    band === 'fm' && styles.modeChipActive,
+                    pressed && lessonStyles.buttonPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pilih Mode FM"
+                  accessibilityState={{ selected: band === 'fm' }}
+                >
+                  <Text style={[lessonStyles.modeText, band === 'fm' && lessonStyles.modeTextActive]}>
+                    FM
+                  </Text>
+                </Pressable>
               </View>
-              <Text style={styles.timeValue}>{atmosphere.clock}</Text>
             </View>
-            <View style={styles.stepperRow}>
-              <Pressable onPress={() => changeHour(hour - 1)} disabled={hour === 6} style={({ pressed }) => [styles.stepperButton, hour === 6 && styles.buttonDisabled, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Kurangi satu jam" accessibilityState={{ disabled: hour === 6 }}>
-                <Ionicons name="remove" size={20} color={tokens.colors.textSecondary} />
-              </Pressable>
-              <View
-                style={styles.timeTrackTouchArea}
-                onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
-                onStartShouldSetResponder={() => true}
-                onResponderGrant={changeTimeFromTouch}
-                onResponderMove={changeTimeFromTouch}
-                accessible accessibilityRole="adjustable" accessibilityLabel="Jam atmosfer"
-                accessibilityValue={{ min: 6, max: 24, now: hour, text: atmosphere.clock }}
-                accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-                onAccessibilityAction={(event) => {
-                  if (event.nativeEvent.actionName === 'increment') changeHour(hour + 1);
-                  if (event.nativeEvent.actionName === 'decrement') changeHour(hour - 1);
-                }}
-              >
-                <View pointerEvents="none" style={styles.sliderTrack}>
-                  <View style={[styles.sliderFill, { width: `${(hour - 6) / 18 * 100}%` }]} />
-                  <View style={[styles.sliderThumb, { left: `${(hour - 6) / 18 * 100}%` }]} />
+
+            <View style={styles.presetRow}>
+              {config.presets.map((preset) => {
+                const label = formatBandValue(preset, band);
+                const selected = result.fs === preset;
+                return (
+                  <Pressable
+                    key={preset}
+                    onPress={() => setFs(preset)}
+                    style={({ pressed }) => [
+                      styles.presetChip,
+                      selected && styles.presetChipActive,
+                      pressed && lessonStyles.buttonPressed,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Pilih stasiun ${label}`}
+                    accessibilityState={{ selected }}
+                  >
+                    <Text style={[styles.presetText, selected && styles.presetTextActive]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={lessonStyles.monitor}>
+              <View style={lessonStyles.monitorHeader}>
+                <View style={lessonStyles.monitorTitle}>
+                  <Text style={lessonStyles.monitorLabel}>Mixer &amp; LPF ({config.label})</Text>
                 </View>
+                <Pressable
+                  onPress={() => setPaused((value) => !value)}
+                  style={({ pressed }) => [styles.playIconButton, pressed && lessonStyles.buttonPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={paused ? 'Putar gelombang' : 'Jeda gelombang'}
+                >
+                  <Ionicons name={paused ? 'play' : 'pause'} size={20} color="#ffffff" accessible={false} />
+                </Pressable>
               </View>
-              <Pressable onPress={() => changeHour(hour + 1)} disabled={hour === 24} style={({ pressed }) => [styles.stepperButton, hour === 24 && styles.buttonDisabled, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Tambah satu jam" accessibilityState={{ disabled: hour === 24 }}>
-                <Ionicons name="add" size={20} color={tokens.colors.textSecondary} />
-              </Pressable>
+              <MixerLpfMonitor result={result} paused={paused || reducedMotion} />
             </View>
-            <View style={styles.modeRow}><Text style={styles.legend}>06:00</Text><Text style={styles.legend}>12:00</Text><Text style={styles.legend}>18:00</Text><Text style={styles.legend}>24:00</Text></View>
-          </View>
 
-          <View style={styles.modeRow}>
-            <Text style={styles.controlLabel}>Indeks penyerapan D</Text>
-            <Text style={styles.measureValue}>{atmosphere.absorption}%</Text>
-          </View>
-          <Pressable onPress={firePulse} style={({ pressed }) => [styles.pulseButton, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Uji pancaran pulsa AM">
-            <Ionicons name="radio-outline" size={20} color="#246303" />
-            <Text style={styles.pulseButtonText}>Uji pancaran pulsa AM</Text>
-          </Pressable>
-          {!!pulseResult && <View style={styles.result} accessibilityLiveRegion="polite"><Text style={styles.explanation}>{pulseResult}</Text></View>}
-
-          <View style={styles.receivers}>
-            <Text style={styles.sectionTitle}>Penerimaan sinyal</Text>
-            <View style={styles.receiver}>
-              <View style={styles.modeRow}><Text style={styles.controlLabel}>Lokal (~80 km)</Text><Text style={styles.measureValue}>75/100</Text></View>
-              <View style={styles.meterTrack}><View style={[styles.meterFill, { width: '75%' }]} /></View>
-              <Text style={styles.legend}>Ground wave mengikuti permukaan bumi.</Text>
+            <View style={styles.tunerBox}>
+              <View style={styles.tunerHeader}>
+                <Text style={lessonStyles.controlLabel}>Frekuensi stasiun (fs)</Text>
+                <Text style={styles.tunerValue}>{result.fsText}</Text>
+              </View>
+              <View style={styles.stepperRow}>
+                <Pressable
+                  onPress={() => stepFs(-1)}
+                  disabled={result.fs <= config.min}
+                  style={({ pressed }) => [
+                    styles.stepperButton,
+                    result.fs <= config.min && lessonStyles.buttonDisabled,
+                    pressed && lessonStyles.buttonPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Turunkan frekuensi"
+                  accessibilityState={{ disabled: result.fs <= config.min }}
+                >
+                  <Ionicons name="remove" size={20} color={tokens.colors.textSecondary} accessible={false} />
+                </Pressable>
+                <View
+                  style={styles.frequencyTrackTouchArea}
+                  onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+                  onStartShouldSetResponder={() => true}
+                  onResponderGrant={handleTrackPress}
+                  onResponderMove={handleTrackPress}
+                  accessible
+                  accessibilityRole="adjustable"
+                  accessibilityLabel="Frekuensi stasiun"
+                  accessibilityValue={{
+                    min: config.min,
+                    max: config.max,
+                    now: result.fs,
+                    text: result.fsText,
+                  }}
+                  accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+                  onAccessibilityAction={(event) => {
+                    if (event.nativeEvent.actionName === 'increment') stepFs(1);
+                    if (event.nativeEvent.actionName === 'decrement') stepFs(-1);
+                  }}
+                >
+                  <View pointerEvents="none" style={lessonStyles.sliderTrack}>
+                    <View style={[lessonStyles.sliderFill, { width: `${result.ratio * 100}%` }]} />
+                    <View style={[lessonStyles.sliderThumb, { left: `${result.ratio * 100}%` }]} />
+                  </View>
+                </View>
+                <Pressable
+                  onPress={() => stepFs(1)}
+                  disabled={result.fs >= config.max}
+                  style={({ pressed }) => [
+                    styles.stepperButton,
+                    result.fs >= config.max && lessonStyles.buttonDisabled,
+                    pressed && lessonStyles.buttonPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Naikkan frekuensi"
+                  accessibilityState={{ disabled: result.fs >= config.max }}
+                >
+                  <Ionicons name="add" size={20} color={tokens.colors.textSecondary} accessible={false} />
+                </Pressable>
+              </View>
+              <View style={styles.scaleRow}>
+                <Text style={lessonStyles.legend}>{formatBandValue(config.min, band)}</Text>
+                <Text style={lessonStyles.legend}>{formatBandValue(config.max, band)}</Text>
+              </View>
             </View>
-            <View style={styles.receiver}>
-              <View style={styles.modeRow}><Text style={styles.controlLabel}>Jarak jauh (~800 km)</Text><Text style={styles.measureValue}>{atmosphere.remoteSignal}/100</Text></View>
-              <View style={styles.meterTrack}><View style={[styles.meterFill, { width: `${atmosphere.remoteSignal}%` }]} /></View>
-              <Text style={styles.legend}>{atmosphere.remoteStatus}.</Text>
+
+            <View style={styles.readoutGrid}>
+              <View style={styles.readoutCell}>
+                <Text style={styles.readoutLabel}>Siaran (fs)</Text>
+                <Text style={styles.readoutValue}>{result.fsText}</Text>
+              </View>
+              <View style={styles.readoutCell}>
+                <Text style={styles.readoutLabel}>Osilator Lokal (fo)</Text>
+                <Text style={styles.readoutValue}>{result.foText}</Text>
+              </View>
+              <View style={[styles.readoutCell, styles.ifReadoutCell]}>
+                <Text style={styles.ifReadoutLabel}>IF Tetap (fo - fs)</Text>
+                <Text style={styles.ifReadoutValue}>{result.ifText}</Text>
+              </View>
             </View>
-            <Text style={styles.legend}>Model ilustratif: jarak, indeks penyerapan, dan kekuatan relatif bukan hasil pengukuran. Jangkauan nyata bergantung pada pemancar, tanah, frekuensi, dan ionosfer.</Text>
+
+            <View style={styles.formulaResult}>
+              <Text style={styles.formulaText}>
+                IF = {result.foText} - {result.fsText} = {result.ifText}
+              </Text>
+              <Text style={styles.rejectedText}>
+                Komponen {result.sumText} (fo + fs) dibuang oleh LPF
+              </Text>
+            </View>
           </View>
         </View>
 
-        <View style={styles.explanationSection}>
-          <Text style={styles.sectionTitle}>{atmosphere.isNight ? 'Kenapa AM menjangkau lebih jauh saat malam?' : 'Kenapa sky wave melemah saat siang?'}</Text>
-          <Text style={styles.explanation}>{atmosphere.isNight
-            ? 'Setelah matahari terbenam, ionisasi lapisan D berkurang karena rekombinasi. Penyerapan gelombang AM menurun sehingga sinyal dapat mencapai lapisan ionosfer yang lebih tinggi dan dibelokkan kembali ke bumi.'
-            : 'Radiasi matahari meningkatkan ionisasi di lapisan D pada ketinggian sekitar 60-90 km. Tumbukan elektron menyerap energi gelombang medium wave sehingga penerimaan jarak jauh melalui sky wave melemah.'}</Text>
-          <Text style={styles.explanation}>Ground wave tetap merambat di dekat permukaan bumi. Jalur sky wave pada diagram memakai lapisan F sebagai penyederhanaan; ketinggian dan pembelokan gelombang berubah mengikuti kondisi ionosfer.</Text>
-        </View>
+        <WorkedExamplesSection
+          activeBand={band}
+          activeFs={result.fs}
+          onLoadExample={loadExample}
+        />
 
-        <View style={styles.explanationSection}>
-          <Text style={styles.sectionTitle}>Karakteristik AM medium wave</Text>
-          {AM_SPECS.map(([label, value]) => (
-            <View key={label} style={styles.specRow}><Text style={styles.specLabel}>{label}</Text><Text style={styles.specValue}>{value}</Text></View>
-          ))}
-          <Text style={styles.legend}>Modulasi AM dua pita sisi memerlukan bandwidth 2 x frekuensi audio. Audio 4.5 kHz memerlukan lebar kanal 9 kHz.</Text>
-        </View>
-      </ScrollView>
-
-      <View style={[styles.bottomControlBar, { paddingBottom: bottomPadding }]}>
-        {!!error && <View style={styles.footerError} accessibilityLiveRegion="polite"><Text color={tokens.colors.error} style={styles.errorText}>{error}</Text></View>}
-        <View style={styles.bottomControlContent}>
-          <Pressable onPress={() => router.dismissTo('/materi/tahap-3')} style={({ pressed }) => [styles.prevButton, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Kembali ke Materi 3">
-            <Ionicons name="arrow-back" size={24} color={tokens.colors.textSecondary} />
-            <Text style={styles.prevButtonText}>Materi 3</Text>
-          </Pressable>
-          <Pressable onPress={finish} disabled={isSubmitting} style={({ pressed }) => [styles.nextStepButton, isSubmitting && styles.buttonDisabled, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Lanjut ke Simulasi" accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}>
-            {isSubmitting ? <ActivityIndicator color="#ffffff" /> : <Ionicons name="checkmark" size={22} color="#ffffff" />}
-            <Text style={styles.nextStepButtonText}>{isSubmitting ? 'Menyimpan...' : 'Lanjut ke Simulasi'}</Text>
-          </Pressable>
-        </View>
-      </View>
-    </SafeAreaView>
+        <StandardFrequencyTableSection />
+    </MateriLessonShell>
   );
 }
 
 const styles = StyleSheet.create({
-  ...lessonStyles,
-  timeControl: { gap: 8 },
-  timeValue: { fontSize: 22, lineHeight: 28, fontWeight: '800', color: tokens.colors.text, fontVariant: ['tabular-nums'] },
-  timeTrackTouchArea: { ...lessonStyles.sliderTouchArea, flex: 1 },
-  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  stepperButton: { width: 44, height: 44, borderRadius: 10, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#777777' },
-  measureValue: { fontSize: 16, lineHeight: 24, fontWeight: '700', color: tokens.colors.text, fontVariant: ['tabular-nums'] },
-  pulseButton: { minHeight: 48, padding: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#246303', backgroundColor: '#ffffff' },
-  pulseButtonText: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: '#246303', flexShrink: 1 },
-  result: { padding: 16, borderRadius: 12, backgroundColor: '#eefce6' },
-  receivers: { gap: 16, marginTop: 8 },
-  receiver: { gap: 8 },
-  meterTrack: { height: 6, borderRadius: 3, backgroundColor: '#dbdad9' },
-  meterFill: { height: 6, borderRadius: 3, backgroundColor: '#2b6c00' },
-  specRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, borderBottomWidth: 1, borderBottomColor: '#e5e5e5', paddingBottom: 12 },
-  specLabel: { fontSize: 14, lineHeight: 22, color: tokens.colors.textSecondary },
-  specValue: { fontSize: 14, lineHeight: 22, fontWeight: '700', color: tokens.colors.text },
-  footerError: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingBottom: 12 },
-  errorText: { fontSize: 14, lineHeight: 20 },
+  scrollContent: {
+    gap: 24,
+  },
+  labSection: {
+    borderTopWidth: 1,
+    borderTopColor: '#e5e5e5',
+    paddingTop: 20,
+    gap: 12,
+  },
+  modeChipActive: {
+    backgroundColor: '#2b6c00',
+  },
+  presetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  presetChip: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#f5f3f3',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  presetChipActive: {
+    backgroundColor: '#2b6c00',
+    borderColor: '#2b6c00',
+  },
+  presetText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '700',
+    color: tokens.colors.text,
+  },
+  presetTextActive: {
+    color: '#ffffff',
+  },
+  playIconButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#1b3240',
+    borderWidth: 1,
+    borderColor: '#2c4a5c',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tunerBox: {
+    gap: 8,
+  },
+  tunerHeader: {
+    ...lessonStyles.modeRow,
+    alignItems: 'baseline',
+  },
+  tunerValue: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '800',
+    color: tokens.colors.text,
+    fontVariant: ['tabular-nums'],
+  },
+  frequencyTrackTouchArea: {
+    ...lessonStyles.sliderTouchArea,
+    flex: 1,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stepperButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#777777',
+  },
+  scaleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  readoutGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  readoutCell: {
+    flexGrow: 1,
+    flexBasis: '30%',
+    minWidth: 92,
+    backgroundColor: '#f5f3f3',
+    borderRadius: 12,
+    padding: 10,
+    alignItems: 'center',
+    gap: 3,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  ifReadoutCell: {
+    backgroundColor: '#eefce6',
+    borderColor: '#cdebb9',
+  },
+  readoutLabel: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '700',
+    color: '#526049',
+    textAlign: 'center',
+  },
+  readoutValue: {
+    fontSize: 13.5,
+    lineHeight: 18,
+    fontWeight: '900',
+    color: tokens.colors.text,
+    fontVariant: ['tabular-nums'],
+  },
+  ifReadoutLabel: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '700',
+    color: '#246303',
+    textAlign: 'center',
+  },
+  ifReadoutValue: {
+    fontSize: 13.5,
+    lineHeight: 18,
+    fontWeight: '900',
+    color: '#246303',
+    fontVariant: ['tabular-nums'],
+  },
+  formulaResult: {
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: '#eefce6',
+    gap: 4,
+  },
+  formulaText: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontWeight: '800',
+    color: '#246303',
+    fontVariant: ['tabular-nums'],
+  },
+  rejectedText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: '700',
+    color: '#526049',
+    fontVariant: ['tabular-nums'],
+  },
 });

@@ -17,6 +17,24 @@ export class AuthRepository {
     });
   }
 
+  ensureClass(data: {
+    name: string;
+    key: string;
+    passwordHash: string;
+    updatePasswordHash?: boolean;
+  }) {
+    return this.prisma.class.upsert({
+      where: { key: data.key },
+      update: data.updatePasswordHash ? { passwordHash: data.passwordHash } : {},
+      create: {
+        name: data.name,
+        key: data.key,
+        passwordHash: data.passwordHash,
+        isActive: true,
+      },
+    });
+  }
+
   listClasses() {
     return this.prisma.class.findMany({
       where: { isActive: true },
@@ -53,6 +71,22 @@ export class AuthRepository {
           classId,
           usernameKey,
         },
+      },
+    });
+  }
+
+  createStudent(classId: string, data: UpsertStudentData) {
+    return this.prisma.user.create({
+      data: {
+        name: data.displayName,
+        email: data.userEmail,
+        emailVerified: false,
+        classId,
+        username: data.displayName,
+        usernameKey: data.studentUserKey,
+        passwordHash: data.passwordHash,
+        role: 'student',
+        lastLoginAt: new Date(),
       },
     });
   }
@@ -94,6 +128,62 @@ export class AuthRepository {
           },
         },
       },
+    });
+  }
+
+  updateStudentProfile(
+    userId: string,
+    data: {
+      displayName: string;
+      studentUserKey: string;
+      classId: string;
+      userEmail: string;
+    }
+  ) {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        name: data.displayName,
+        username: data.displayName,
+        usernameKey: data.studentUserKey,
+        classId: data.classId,
+        email: data.userEmail,
+      },
+      include: {
+        class: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+  }
+
+  listStudentsWithQuizProgress() {
+    return this.prisma.user.findMany({
+      where: {
+        role: 'student',
+        isActive: true,
+        classId: { not: null },
+      },
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        createdAt: true,
+        class: {
+          select: {
+            name: true,
+          },
+        },
+        progress: {
+          select: {
+            quiz: true,
+          },
+        },
+      },
+      orderBy: [{ name: 'asc' }],
     });
   }
 }

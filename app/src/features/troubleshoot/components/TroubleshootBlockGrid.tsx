@@ -12,6 +12,7 @@ export type { TroubleshootPhase };
 interface TroubleshootBlockGridProps {
   phase: TroubleshootPhase;
   onBackToMeasure?: () => void;
+  onProceedToDiagnose?: () => void;
   activeProbe: RadioBlockId | null;
   suspect: RadioBlockId | null;
   measured: readonly RadioBlockId[];
@@ -39,6 +40,7 @@ const BLOCK_ICONS: Record<RadioBlockId, React.ComponentProps<typeof Ionicons>['n
 export const TroubleshootBlockGrid = memo(function TroubleshootBlockGrid({
   phase,
   onBackToMeasure,
+  onProceedToDiagnose,
   activeProbe,
   suspect,
   measured,
@@ -77,9 +79,6 @@ export const TroubleshootBlockGrid = memo(function TroubleshootBlockGrid({
           </Pressable>
         ) : (
           <View style={[styles.stepPill, styles.stepPillMeasureActive]}>
-            <View style={[styles.stepNumCircle, styles.stepNumCircleActive]}>
-              <Text style={styles.stepNumTextActive}>1</Text>
-            </View>
             <Text style={styles.stepPillTextActive}>1. Ukur Sinyal</Text>
           </View>
         )}
@@ -90,37 +89,48 @@ export const TroubleshootBlockGrid = memo(function TroubleshootBlockGrid({
           color={isDiagnosePhase ? '#2B6C00' : '#6F7B64'}
         />
 
-        <View
-          style={[
-            styles.stepPill,
-            isDiagnosePhase ? styles.stepPillDiagnoseActive : styles.stepPillLocked,
-          ]}
-        >
-          {isDiagnosePhase ? (
-            <Ionicons name="locate" size={16} color="#FFFFFF" />
-          ) : canProceedToDiagnose ? (
-            <View style={styles.stepNumCircleReady}>
-              <Text style={styles.stepNumTextReady}>2</Text>
-            </View>
-          ) : (
-            <Ionicons name="lock-closed" size={14} color="#526049" />
-          )}
-          <Text
-            style={[
-              styles.stepPillText,
-              isDiagnosePhase ? styles.stepPillTextActive : styles.stepPillTextLocked,
+        {!isDiagnosePhase && canProceedToDiagnose && onProceedToDiagnose ? (
+          <Pressable
+            onPress={onProceedToDiagnose}
+            disabled={disabledAll}
+            accessibilityRole="button"
+            accessibilityLabel="Lanjut ke langkah 2: Pilih Biang"
+            accessibilityState={{ disabled: disabledAll }}
+            style={({ pressed }) => [
+              styles.stepPill,
+              styles.stepPillReady,
+              pressed && !disabledAll && styles.pressed,
             ]}
           >
-            2. Pilih Biang
-          </Text>
-        </View>
+            <Text style={[styles.stepPillText, styles.stepPillTextReady]}>
+              2. Pilih Biang
+            </Text>
+          </Pressable>
+        ) : (
+          <View
+            style={[
+              styles.stepPill,
+              isDiagnosePhase ? styles.stepPillDiagnoseActive : styles.stepPillLocked,
+            ]}
+          >
+            {isDiagnosePhase && <Ionicons name="locate" size={16} color="#FFFFFF" />}
+            <Text
+              style={[
+                styles.stepPillText,
+                isDiagnosePhase ? styles.stepPillTextActive : styles.stepPillTextLocked,
+              ]}
+            >
+              2. Pilih Biang
+            </Text>
+          </View>
+        )}
       </View>
 
       <View style={styles.headerRow}>
         <Text style={styles.instructionHint}>
           {isMeasurePhase
             ? 'Ketuk blok di bawah untuk mengukur sinyalnya:'
-            : 'Ketuk 1 blok yang sudah diukur sebagai biang kerok:'}
+            : 'Pilih blok terukur sebagai biang kerok, atau ketuk blok lain untuk mengukurnya dulu:'}
         </Text>
         <View style={styles.countBadge}>
           <Text style={styles.countBadgeText}>
@@ -137,10 +147,12 @@ export const TroubleshootBlockGrid = memo(function TroubleshootBlockGrid({
           const isActiveWrong = !isSolved && activeWrongBlock === block.id;
           const isWrong = !isSolved && (isActiveWrong || wrongBlocks.includes(block.id));
           const isSuspect = isDiagnosePhase && suspect === block.id;
-          const isActiveProbe = isMeasurePhase && activeProbe === block.id;
-          const isLockedInDiagnose =
-            isDiagnosePhase && (!isProbed || isBypassed || isWrong || !!solvedBlock);
-          const isCardDisabled = disabledAll || isLockedInDiagnose;
+          const isActiveProbe = activeProbe === block.id && !isSuspect;
+          const isUnmeasuredInDiagnose =
+            isDiagnosePhase && !isProbed && !isBypassed && !isWrong && !solvedBlock;
+          const isBlockedInDiagnose =
+            isDiagnosePhase && (isBypassed || isWrong || !!solvedBlock);
+          const isCardDisabled = disabledAll || isBlockedInDiagnose;
           const reading = isProbed ? readings[block.id] : undefined;
           const pill = reading ? getStatusPill(reading.status) : null;
 
@@ -153,6 +165,8 @@ export const TroubleshootBlockGrid = memo(function TroubleshootBlockGrid({
               accessibilityLabel={
                 isMeasurePhase
                   ? `Ukur ${block.label}`
+                  : isUnmeasuredInDiagnose
+                  ? `Ukur ${block.label} dulu`
                   : `Pilih ${block.label} sebagai biang kerok`
               }
               accessibilityState={{
@@ -165,7 +179,8 @@ export const TroubleshootBlockGrid = memo(function TroubleshootBlockGrid({
                 isProbed && !isSuspect && !isWrong && !isSolved && styles.blockCardProbed,
                 isActiveProbe && !isWrong && !isSolved && styles.blockCardActiveProbe,
                 isSuspect && !isWrong && !isSolved && styles.blockCardSuspect,
-                isLockedInDiagnose && !isWrong && !isSolved && styles.blockCardLocked,
+                isUnmeasuredInDiagnose && styles.blockCardUnmeasuredDiagnose,
+                isBlockedInDiagnose && !isWrong && !isSolved && styles.blockCardLocked,
                 isWrong && styles.blockCardWrong,
                 isActiveWrong && styles.blockCardActiveWrong,
                 isSolved && styles.blockCardSolved,
@@ -195,11 +210,12 @@ export const TroubleshootBlockGrid = memo(function TroubleshootBlockGrid({
                 <View
                   style={[
                     styles.iconCircle,
+                    isUnmeasuredInDiagnose && styles.iconCircleUnmeasured,
                     isProbed &&
                       !isSuspect &&
                       !isWrong &&
                       !isSolved &&
-                      !isLockedInDiagnose &&
+                      !isBlockedInDiagnose &&
                       styles.iconCircleProbed,
                     isSuspect && !isWrong && !isSolved && styles.iconCircleSuspect,
                     isWrong && styles.iconCircleWrong,
@@ -214,8 +230,8 @@ export const TroubleshootBlockGrid = memo(function TroubleshootBlockGrid({
                         ? 'close'
                         : isSuspect
                         ? 'locate'
-                        : isLockedInDiagnose
-                        ? 'lock-closed'
+                        : isBypassed && isDiagnosePhase
+                        ? 'return-down-forward-outline'
                         : BLOCK_ICONS[block.id]
                     }
                     size={17}
@@ -223,8 +239,10 @@ export const TroubleshootBlockGrid = memo(function TroubleshootBlockGrid({
                       isSolved ||
                       isWrong ||
                       isSuspect ||
-                      (isProbed && !isLockedInDiagnose)
+                      (isProbed && !isBlockedInDiagnose)
                         ? '#FFFFFF'
+                        : isUnmeasuredInDiagnose
+                        ? '#006590'
                         : '#526049'
                     }
                   />
@@ -284,10 +302,15 @@ export const TroubleshootBlockGrid = memo(function TroubleshootBlockGrid({
                       : reading.voltage}
                   </Text>
                 </View>
-              ) : isDiagnosePhase ? (
-                <View style={styles.lockedMetaRow}>
-                  <Ionicons name="lock-closed" size={12} color="#526049" />
+              ) : isBypassed && isDiagnosePhase ? (
+                <Text style={styles.unmeasuredText}>Dilewati pada mode AM</Text>
+              ) : isUnmeasuredInDiagnose ? (
+                <View style={styles.unmeasuredActionCol}>
                   <Text style={styles.unmeasuredText}>Belum diukur</Text>
+                  <View style={styles.unmeasuredActionRow}>
+                    <Ionicons name="pulse-outline" size={12} color="#006590" />
+                    <Text style={styles.measurePromptText}>Ketuk untuk ukur dulu</Text>
+                  </View>
                 </View>
               ) : (
                 <Text style={styles.measurePromptText}>Ketuk untuk ukur</Text>
@@ -342,38 +365,17 @@ const styles = StyleSheet.create({
     borderBottomWidth: 3,
     borderBottomColor: '#92400E',
   },
+  stepPillReady: {
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+    borderBottomWidth: 3,
+    borderBottomColor: '#B45309',
+  },
   stepPillLocked: {
     backgroundColor: '#F5F3F3',
     borderWidth: 1.5,
     borderColor: tokens.colors.border,
-  },
-  stepNumCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepNumCircleActive: {
-    backgroundColor: '#FFFFFF',
-  },
-  stepNumTextActive: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#006590',
-  },
-  stepNumCircleReady: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepNumTextReady: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#1B1C1C',
   },
   stepPillText: {
     fontSize: 12,
@@ -394,6 +396,9 @@ const styles = StyleSheet.create({
     color: '#1E5000',
     textAlign: 'center',
     flexShrink: 1,
+  },
+  stepPillTextReady: {
+    color: '#92400E',
   },
   stepPillTextLocked: {
     color: '#526049',
@@ -463,6 +468,13 @@ const styles = StyleSheet.create({
     borderBottomColor: '#B45309',
     backgroundColor: '#FFFBEB',
   },
+  blockCardUnmeasuredDiagnose: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#94A3B8',
+    borderBottomWidth: 2,
+    borderBottomColor: '#94A3B8',
+    borderStyle: 'dashed',
+  },
   blockCardLocked: {
     backgroundColor: '#F5F3F3',
     borderColor: tokens.colors.border,
@@ -524,6 +536,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconCircleUnmeasured: {
+    backgroundColor: '#F0F9FF',
+  },
   iconCircleProbed: {
     backgroundColor: '#006590',
   },
@@ -578,7 +593,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 4,
   },
-  lockedMetaRow: {
+  unmeasuredActionCol: {
+    gap: 3,
+  },
+  unmeasuredActionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -603,6 +621,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#006590',
+    flexShrink: 1,
   },
   unmeasuredText: {
     fontSize: 11,

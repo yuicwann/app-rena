@@ -40,6 +40,7 @@ model User {
   sessions      Session[]
   accounts      Account[]
   refreshTokens RefreshToken[]
+  progress      UserProgress?
 
   @@unique([classId, usernameKey])
   @@map("users")
@@ -132,4 +133,19 @@ model BlockedIp {
 
   @@index([ip])
   @@map("blocked_ips")
+}
+
+model UserProgress {
+  userId             String   @id
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  completedSteps     Json     @default("[]")
+  activeStepId       String   @default("m1-s1")
+  progressPercentage Int      @default(0)
+  materi             Json     @default("{}")
+  simulasi           Json     @default("{\"runs\":[],\"inspectedBlocks\":[]}")
+  troubleshoot       Json     @default("{}")
+  quiz               Json     @default("{\"best\":null,\"history\":[]}")
+  updatedAt          DateTime @updatedAt
+
+  @@map("user_progress")
 }

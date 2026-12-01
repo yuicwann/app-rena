@@ -8,7 +8,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { tokens } from '@/shared/theme/tokens';
 import { DuoCard } from '@/shared/ui/DuoCard';
@@ -18,7 +18,14 @@ import { LoginForm } from './components/LoginForm';
 
 export function LoginScreen() {
   const router = useRouter();
+  const hasHydrated = useAuthStore((s) => s.hasHydrated);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const guestLogin = useAuthStore((s) => s.guestLogin);
+
+  // Jika sesi tersimpan sudah aktif dari storage, langsung arahkan ke materi tanpa perlu login ulang
+  if (hasHydrated && isAuthenticated) {
+    return <Redirect href="/(tabs)/materi" />;
+  }
 
   const handleAuthSuccess = () => {
     router.replace('/(tabs)/materi');

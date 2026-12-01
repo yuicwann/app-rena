@@ -10,17 +10,19 @@ import {
   registerStudentSchema,
   registerClassSchema,
   refreshTokenSchema,
+  updateProfileSchema,
 } from './auth.schema';
 
 export class AuthController {
   constructor(
     private authService: AuthService,
     private ipBlocker: IpBlockerService,
-    private sessionService: SessionService
+    private sessionService: SessionService,
+    private trustedProxyHops = 1
   ) {}
 
   login = async (c: Context) => {
-    const ip = getClientIp(c);
+    const ip = getClientIp(c, this.trustedProxyHops);
     const body = await c.req.json().catch(() => ({}));
 
     const parsed = loginSchema.safeParse(body);
@@ -34,7 +36,7 @@ export class AuthController {
   };
 
   registerStudent = async (c: Context) => {
-    const ip = getClientIp(c);
+    const ip = getClientIp(c, this.trustedProxyHops);
     const body = await c.req.json().catch(() => ({}));
 
     const parsed = registerStudentSchema.safeParse(body);
@@ -48,7 +50,7 @@ export class AuthController {
   };
 
   registerClass = async (c: Context) => {
-    const ip = getClientIp(c);
+    const ip = getClientIp(c, this.trustedProxyHops);
     const body = await c.req.json().catch(() => ({}));
 
     const parsed = registerClassSchema.safeParse(body);
@@ -105,6 +107,22 @@ export class AuthController {
     }
 
     const user = await this.authService.getMe(auth.userId);
+    return sendSuccess(c, { user }, 200);
+  };
+
+  updateMe = async (c: Context) => {
+    const auth = (c.get as (key: string) => { userId: string } | undefined)('auth');
+    if (!auth?.userId) {
+      throw tokenInvalidError('Autentikasi diperlukan.');
+    }
+
+    const body = await c.req.json().catch(() => ({}));
+    const parsed = updateProfileSchema.safeParse(body);
+    if (!parsed.success) {
+      throw validationFailedError(parsed.error.flatten(), 'Format pembaruan profil tidak valid.');
+    }
+
+    const user = await this.authService.updateProfile(auth.userId, parsed.data);
     return sendSuccess(c, { user }, 200);
   };
 }

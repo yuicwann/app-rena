@@ -1,6 +1,4 @@
-export * from './Button';
 export * from './DuoButton';
-export * from './Card';
 export * from './DuoCard';
 export * from './ProgressBar';
 export * from './Text';
@@ -8,4 +6,3 @@ export * from './DuoBadge';
 export * from './DuoTextInput';
 export * from './DuoAlert';
 export * from './DuoSelect';
-export * from './SmoothTabBarButton';

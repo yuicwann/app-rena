@@ -1,12 +1,11 @@
+import type { TroubleshootBlockId, TroubleshootCaseId } from './progress.assessment';
+
 export const STEP_ORDER = [
   'm1-s1',
   'm1-s2',
   'm1-s3',
   'm1-s4',
-  'm2-s1',
-  'm2-s2',
-  'm2-s3',
-  'm2-s4',
+  'm1-s5',
 ] as const;
 
 export type StepId = (typeof STEP_ORDER)[number];
@@ -68,9 +67,15 @@ export interface SyncProgressInput {
     runs?: SimulasiRun[];
     inspectedBlocks?: string[];
   };
-  troubleshoot?: Record<string, TroubleshootCaseProgress>;
-  quiz?: {
-    best?: number | null;
-    history?: QuizHistoryEntry[];
-  };
+}
+
+export interface SubmitQuizAttemptInput {
+  answers: (number | null)[];
+}
+
+export interface SubmitTroubleshootAttemptInput {
+  caseId: TroubleshootCaseId;
+  suspectBlock: TroubleshootBlockId;
+  measurements: number;
+  wrongAttempts: number;
 }

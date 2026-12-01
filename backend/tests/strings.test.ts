@@ -5,6 +5,7 @@ describe('Shared Pure String Helpers', () => {
   it('normalizes keys by trimming and converting to lowercase', () => {
     expect(normalizeKey('  XII TAV 1  ')).toBe('xii tav 1');
     expect(normalizeKey('Budi Pratama')).toBe('budi pratama');
+    expect(normalizeKey('  Budi   Pratama  ')).toBe('budi pratama');
   });
 
   it('builds internal email addresses for students correctly', () => {

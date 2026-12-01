@@ -2,7 +2,7 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
-import { Card } from '@/shared/ui/Card';
+import { DuoCard } from '@/shared/ui/DuoCard';
 import { ModulationMode, MODULATION_CONFIGS } from '../../constants/oscilloscopeConstants';
 
 interface SuperheterodyneDiagramProps {
@@ -20,7 +20,7 @@ export function SuperheterodyneDiagram({ mode }: SuperheterodyneDiagramProps) {
   ];
 
   return (
-    <Card style={styles.container}>
+    <DuoCard variant="subtle" style={styles.container}>
       <View style={styles.headerRow}>
         <Text variant="titleSmall" style={styles.titleText}>
           Arsitektur Superheterodyne
@@ -57,7 +57,7 @@ export function SuperheterodyneDiagram({ mode }: SuperheterodyneDiagramProps) {
           frekuensi Osilator Lokal (LO).
         </Text>
       </View>
-    </Card>
+    </DuoCard>
   );
 }
 

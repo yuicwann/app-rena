@@ -14,7 +14,8 @@ export interface LoginKeys {
   usernameKey: string | null;
 }
 
-export const normalizeKey = (value: string): string => value.trim().toLowerCase();
+export const normalizeKey = (value: string): string =>
+  value.trim().replace(/\s+/g, ' ').toLowerCase();
 
 export const buildInternalEmail = (usernameKey: string, classKey: string): string =>
   `${usernameKey}.${classKey}@sinyallab.internal`;

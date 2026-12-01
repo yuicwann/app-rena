@@ -41,6 +41,9 @@ export const accountDisabledError = (message = 'Kelas ini telah dinonaktifkan.')
 export const conflictError = (message: string) =>
   new AppError('CONFLICT', 409, message);
 
+export const notFoundError = (message = 'Data tidak ditemukan.') =>
+  new AppError('NOT_FOUND', 404, message);
+
 export const validationFailedError = (details: unknown, message = 'Format input tidak valid.') =>
   new AppError('VALIDATION_FAILED', 422, message, details);
 

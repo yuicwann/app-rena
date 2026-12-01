@@ -1,13 +1,20 @@
 import { modulesData, materiTopics, defaultStudent } from './dashboardData';
 
 describe('Dashboard curriculum data integrity', () => {
-  it('structures Module 1 into Materi 1-4, Simulasi, Troubleshooting, and Evaluasi', () => {
-    expect(materiTopics).toHaveLength(4);
-    expect(materiTopics[3]).toMatchObject({
-      id: 'm1-s4',
-      topicNumber: 4,
-      title: 'Standar Frekuensi & Propagasi Gelombang AM',
-      route: '/materi/tahap-4',
+  it('structures Module 1 into Materi 1-5, Simulasi, Troubleshooting, and Evaluasi', () => {
+    expect(materiTopics).toHaveLength(5);
+    expect(materiTopics.map((t) => ({ id: t.id, topicNumber: t.topicNumber, route: t.route }))).toEqual([
+      { id: 'm1-s1', topicNumber: 1, route: '/materi/tahap-1' },
+      { id: 'm1-s2', topicNumber: 2, route: '/materi/tahap-2' },
+      { id: 'm1-s3', topicNumber: 3, route: '/materi/tahap-3' },
+      { id: 'm1-s4', topicNumber: 4, route: '/materi/tahap-4' },
+      { id: 'm1-s5', topicNumber: 5, route: '/materi/tahap-5' },
+    ]);
+    expect(materiTopics[2]).toMatchObject({
+      id: 'm1-s3',
+      topicNumber: 3,
+      title: 'Diagram Blok Penerima Radio (AM/FM)',
+      route: '/materi/tahap-3',
     });
     expect(modulesData[0]?.steps.map((s) => s.type)).toEqual([
       'material',
@@ -15,8 +22,9 @@ describe('Dashboard curriculum data integrity', () => {
       'troubleshoot',
       'quiz',
     ]);
-    expect(modulesData[0]?.steps[0]?.topics).toHaveLength(4);
+    expect(modulesData[0]?.steps[0]?.topics).toHaveLength(5);
   });
+
   it('validates default student structure', () => {
     expect(defaultStudent.name).toBe('Aris Pratama');
     expect(defaultStudent.progressPercentage).toBeGreaterThanOrEqual(0);
@@ -25,8 +33,8 @@ describe('Dashboard curriculum data integrity', () => {
     expect(defaultStudent.initials).toBe('AP');
   });
 
-  it('contains valid learning modules', () => {
-    expect(modulesData.length).toBeGreaterThanOrEqual(2);
+  it('contains a single valid learning module', () => {
+    expect(modulesData).toHaveLength(1);
 
     for (const mod of modulesData) {
       expect(mod.id).toBeTruthy();

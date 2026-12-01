@@ -38,6 +38,9 @@ Thumbs.db
 .env*.local
 backend/.env
 app/.env
+*sage-byte-*.json
+*service-account*.json
+backend/secrets/
 
 # typescript
 *.tsbuildinfo

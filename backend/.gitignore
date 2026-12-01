@@ -21,6 +21,9 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 .env.test.local
 .env.production.local
 .env.local
+*sage-byte-*.json
+*service-account*.json
+secrets/
 
 # caches
 .eslintcache
@@ -32,3 +35,8 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Finder (MacOS) folder config
 .DS_Store
+
+# Local databases & runtime data
+*.db
+*.db-journal
+data/

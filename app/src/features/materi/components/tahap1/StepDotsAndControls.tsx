@@ -1,16 +1,19 @@
 import React from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { DIAGRAM_NODES } from './tahap1Data';
+import { ReceiverMode } from './tahap1Data';
 
 interface StepDotsAndControlsProps {
+  totalSteps: number;
   activeIndex: number;
+  mode?: ReceiverMode;
   onSelectIndex: (index: number) => void;
   isAutoPlaying: boolean;
   onToggleAuto: () => void;
 }
 
 export function StepDotsAndControls({
+  totalSteps,
   activeIndex,
   onSelectIndex,
   isAutoPlaying,
@@ -18,9 +21,8 @@ export function StepDotsAndControls({
 }: StepDotsAndControlsProps) {
   return (
     <View style={styles.container}>
-      {/* 7 Step Dots */}
       <View style={styles.dotsRow}>
-        {DIAGRAM_NODES.map((_, i) => {
+        {Array.from({ length: totalSteps }, (_, i) => {
           const isActive = i === activeIndex;
           const isDone = i < activeIndex;
 
@@ -28,32 +30,36 @@ export function StepDotsAndControls({
             <Pressable
               key={i}
               onPress={() => onSelectIndex(i)}
-              style={[
-                styles.dot,
-                isActive && styles.dotActive,
-                isDone && styles.dotDone,
-              ]}
+              style={styles.dotHitArea}
               accessibilityRole="button"
               accessibilityLabel={`Langkah ${i + 1}`}
-            />
+              accessibilityState={{ selected: isActive }}
+            >
+              <View
+                style={[
+                  styles.dot,
+                  isDone && styles.dotDone,
+                  isActive && styles.dotActive,
+                ]}
+              />
+            </Pressable>
           );
         })}
       </View>
 
-      {/* Auto Play / Pause Toggle Button */}
       <Pressable
         onPress={onToggleAuto}
         style={({ pressed }) => [
           styles.autoButton,
-          isAutoPlaying ? styles.autoButtonActive : styles.autoButtonPaused,
+          isAutoPlaying ? styles.autoButtonPlaying : styles.autoButtonPaused,
           pressed && styles.buttonPressed,
         ]}
         accessibilityRole="button"
-        accessibilityLabel={isAutoPlaying ? 'Jeda' : 'Lanjutkan'}
+        accessibilityLabel={isAutoPlaying ? 'Jeda alur sinyal' : 'Putar alur sinyal'}
       >
         <Ionicons
           name={isAutoPlaying ? 'pause' : 'play'}
-          size={22}
+          size={20}
           color="#ffffff"
           accessible={false}
         />
@@ -65,49 +71,54 @@ export function StepDotsAndControls({
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
+    gap: 8,
     paddingTop: 2,
   },
   dotsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: 2,
+  },
+  dotHitArea: {
+    minWidth: 24,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dot: {
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
-    backgroundColor: '#e5e5e5',
-  },
-  dotActive: {
-    backgroundColor: '#2fb8ff',
-    transform: [{ scale: 1.3 }],
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#cbd5e1',
   },
   dotDone: {
     backgroundColor: '#a5ed6e',
   },
+  dotActive: {
+    width: 11,
+    height: 11,
+    borderRadius: 5.5,
+    backgroundColor: '#2b6c00',
+  },
   autoButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    width: 48,
-    height: 48,
-    borderRadius: 24,
   },
-  autoButtonActive: {
-    backgroundColor: '#2fb8ff',
-    shadowColor: '#1899d6',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 2,
-    elevation: 2,
+  autoButtonPlaying: {
+    backgroundColor: '#263c49',
   },
   autoButtonPaused: {
-    backgroundColor: '#777777',
+    backgroundColor: '#4b4b4b',
   },
   buttonPressed: {
-    transform: [{ scale: 0.96 }],
-    opacity: 0.9,
+    transform: [{ scale: 0.97 }],
+    opacity: 0.92,
   },
 });

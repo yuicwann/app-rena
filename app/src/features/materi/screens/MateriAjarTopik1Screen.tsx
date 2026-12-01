@@ -1,40 +1,24 @@
-import React, { useState, useEffect } from 'react';
-import { View, ScrollView, Pressable, Platform } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
 import { useProgressStore } from '@/store/progressStore';
 import { useAuthStore } from '@/store/authStore';
-import { DIAGRAM_NODES } from '../components/tahap1/tahap1Data';
-import { BlockDiagramSvg } from '../components/tahap1/BlockDiagramSvg';
-import { LiveOscilloscope } from '../components/tahap1/LiveOscilloscope';
-import { BlockCaptionCard } from '../components/tahap1/BlockCaptionCard';
-import { ArchitectureFeatureCard } from '../components/tahap1/ArchitectureFeatureCard';
-import { lessonStyles as styles } from '../components/lessonStyles';
-import { useLessonAnimationActive } from '../hooks/useLessonAnimationActive';
+import {
+  BLOCK_SOURCE_CITATION,
+  RECEIVER_COMPARE_ROWS,
+} from '../components/tahap1/tahap1Data';
+import { ReceiverConceptSection } from '../components/tahap1/ReceiverConceptSection';
+import { MateriLessonShell } from '../components/MateriLessonShell';
+import { lessonStyles } from '../components/lessonStyles';
 
 export function MateriAjarTopik1Screen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const animationActive = useLessonAnimationActive();
   const completedSteps = useProgressStore((s) => s.completedSteps);
   const completeStep = useProgressStore((s) => s.completeStep);
   const isAlreadyCompleted = completedSteps.includes('m1-s1');
   const isGuest = useAuthStore((s) => s.isGuest);
-  const [mode, setMode] = useState<'fm' | 'am'>('fm');
-  const [activeStageIndex, setActiveStageIndex] = useState(0);
-  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
-  const bottomBarPadding = Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 8) + 12;
-
-  useEffect(() => {
-    if (!isAutoPlaying || !animationActive) return;
-    const timer = setInterval(() => {
-      setActiveStageIndex((prev) => (prev + 1) % DIAGRAM_NODES.length);
-    }, 3500);
-    return () => clearInterval(timer);
-  }, [isAutoPlaying, animationActive]);
 
   const handleCompleteAndFinish = () => {
     if (isGuest) {
@@ -51,82 +35,132 @@ export function MateriAjarTopik1Screen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.topAppBar}>
-        <View style={styles.topRow}>
-          <Pressable onPress={() => router.dismissTo('/(tabs)/materi')} style={({ pressed }) => [styles.backButton, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Keluar ke Daftar Modul">
-            <Ionicons name="arrow-back" size={20} color={tokens.colors.text} />
-          </Pressable>
-          <View style={styles.headerTitleCol}>
-            <Text style={styles.breadcrumb}>Modul 1 / Materi 1</Text>
-            <Text style={styles.mainTitle}>Teori Penerima Radio</Text>
-          </View>
-        </View>
-        <View style={styles.segmentedBar}>
-          <View style={[styles.segment, styles.segmentActive]} />
-          <View style={styles.segment} />
-          <View style={styles.segment} />
-          <View style={styles.segment} />
-        </View>
+    <MateriLessonShell
+      step={1}
+      breadcrumb="Modul 1 / Materi 1"
+      contentStyle={styles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+      prevLabel="Kembali"
+      prevAccessibilityLabel="Kembali ke daftar modul"
+      onPrev={() => router.dismissTo('/(tabs)/materi')}
+      nextLabel="Lanjut Materi 2"
+      nextAccessibilityLabel="Lanjut ke Materi 2"
+      onNext={handleCompleteAndFinish}
+    >
+      <View style={lessonStyles.introduction}>
+        <Text style={lessonStyles.topicHeading}>Pengertian &amp; Macam Penerima Radio</Text>
+        <Text style={lessonStyles.explanation}>
+          Pesawat elektronik yang mengubah gelombang radio menjadi sinyal audio agar dapat didengar telinga manusia.
+        </Text>
       </View>
 
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <View style={styles.introduction}>
-          <Text style={styles.topicHeading}>{mode === 'fm' ? 'Perjalanan Sinyal FM' : 'Perjalanan Sinyal AM'}</Text>
-          <Text style={styles.explanation}>{mode === 'fm' ? 'Penerima superheterodyne 88-108 MHz' : 'Mode pembanding AM'}</Text>
-        </View>
+      <ReceiverConceptSection />
 
-        <View style={styles.simulator}>
-          <View style={styles.modeRow}>
-            <Text style={styles.controlLabel}>Jenis modulasi</Text>
-            <View style={styles.modeToggle}>
-              <Pressable onPress={() => setMode('fm')} style={({ pressed }) => [styles.modeChip, mode === 'fm' && styles.modeChipActive, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Pilih Mode FM" accessibilityState={{ selected: mode === 'fm' }}>
-                <Text style={[styles.modeText, mode === 'fm' && styles.modeTextActive]}>FM</Text>
-              </Pressable>
-              <Pressable onPress={() => setMode('am')} style={({ pressed }) => [styles.modeChip, mode === 'am' && styles.modeChipActive, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Pilih Mode AM" accessibilityState={{ selected: mode === 'am' }}>
-                <Text style={[styles.modeText, mode === 'am' && styles.modeTextActive]}>AM</Text>
-              </Pressable>
+      <View style={styles.compareSection}>
+        <Text style={lessonStyles.sectionTitle}>2. Ringkasan Straight vs Superheterodyne</Text>
+        <Text style={lessonStyles.explanation}>
+          Penerima dibedakan berdasarkan sistem penerimaan (langsung/straight dan superheterodyne) serta modulasi (AM dan FM).
+        </Text>
+
+        <View style={styles.tableWrapper}>
+          <View style={[styles.tableRow, styles.tableHeaderRow]}>
+            <View style={styles.colAspect}>
+              <Text style={styles.tableHeaderText}>Aspek</Text>
+            </View>
+            <View style={styles.colSystem}>
+              <Text style={[styles.tableHeaderText, styles.centeredText]}>Straight</Text>
+            </View>
+            <View style={styles.colSystem}>
+              <Text style={[styles.tableHeaderText, styles.centeredText]}>Superheterodyne</Text>
             </View>
           </View>
-
-          <Text style={styles.legend}>Ketuk blok untuk melihat sinyal dan fungsi setiap bagian.</Text>
-          <BlockDiagramSvg activeIndex={activeStageIndex} onSelectNode={setActiveStageIndex} />
-
-          <View style={styles.monitor}>
-            <View style={styles.monitorHeader}>
-              <View style={styles.monitorTitle}>
-                <Text style={styles.monitorLabel}>Sinyal pada blok terpilih</Text>
+          {RECEIVER_COMPARE_ROWS.map((row) => (
+            <View key={row.aspect} style={styles.tableRow}>
+              <View style={styles.colAspect}>
+                <Text style={styles.cellAspect}>{row.aspect}</Text>
               </View>
-              <Pressable onPress={() => setIsAutoPlaying((value) => !value)} style={({ pressed }) => [styles.playButton, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel={isAutoPlaying ? 'Jeda alur sinyal' : 'Putar alur sinyal'}>
-                <Ionicons name={isAutoPlaying ? 'pause' : 'play'} size={18} color="#ffffff" accessible={false} />
-                <Text style={styles.playButtonText}>{isAutoPlaying ? 'Jeda' : 'Putar'}</Text>
-              </Pressable>
+              <View style={styles.colSystem}>
+                <Text style={[styles.cellBody, styles.centeredText]}>{row.straight}</Text>
+              </View>
+              <View style={styles.colSystem}>
+                <Text style={[styles.cellBody, styles.centeredText]}>{row.superheterodyne}</Text>
+              </View>
             </View>
-            <LiveOscilloscope activeIndex={activeStageIndex} mode={mode} isPaused={!isAutoPlaying || !animationActive} />
-          </View>
-          <BlockCaptionCard activeIndex={activeStageIndex} />
-          <Text style={styles.explanation}>
-            {mode === 'fm'
-              ? 'Pada FM, limiter membatasi variasi amplitudo sebelum sinyal diproses oleh diskriminator.'
-              : 'Pada AM, sinyal diproses tanpa limiter agar variasi amplitudo yang membawa audio tetap dapat dideteksi.'}
-          </Text>
+          ))}
         </View>
 
-        <ArchitectureFeatureCard />
-      </ScrollView>
-
-      <View style={[styles.bottomControlBar, { paddingBottom: bottomBarPadding }]}>
-        <View style={styles.bottomControlContent}>
-          <Pressable onPress={() => router.dismissTo('/(tabs)/materi')} style={({ pressed }) => [styles.prevButton, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Kembali ke daftar modul">
-            <Ionicons name="arrow-back" size={24} color={tokens.colors.textSecondary} accessible={false} />
-            <Text style={styles.prevButtonText}>Kembali</Text>
-          </Pressable>
-          <Pressable onPress={handleCompleteAndFinish} style={({ pressed }) => [styles.nextStepButton, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Lanjut ke Materi 2">
-            <Text style={styles.nextStepButtonText}>Lanjut Materi 2</Text>
-            <Ionicons name="arrow-forward" size={24} color="#ffffff" accessible={false} />
-          </Pressable>
-        </View>
+        <Text style={styles.sourceNote}>{BLOCK_SOURCE_CITATION}</Text>
       </View>
-    </SafeAreaView>
+    </MateriLessonShell>
   );
 }
+
+const styles = StyleSheet.create({
+  scrollContent: {
+    gap: 24,
+  },
+  compareSection: {
+    borderTopWidth: 1,
+    borderTopColor: '#e5e5e5',
+    paddingTop: 20,
+    gap: 12,
+  },
+  tableWrapper: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
+    overflow: 'hidden',
+  },
+  tableRow: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: '#efeded',
+    backgroundColor: '#ffffff',
+  },
+  tableHeaderRow: {
+    borderTopWidth: 0,
+    backgroundColor: '#f5f3f3',
+  },
+  colAspect: {
+    flex: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    justifyContent: 'center',
+  },
+  colSystem: {
+    flex: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    justifyContent: 'center',
+    borderLeftWidth: 1,
+    borderLeftColor: '#efeded',
+  },
+  tableHeaderText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '900',
+    color: tokens.colors.text,
+  },
+  cellAspect: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '800',
+    color: tokens.colors.text,
+  },
+  cellBody: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: tokens.colors.textSecondary,
+  },
+  centeredText: {
+    textAlign: 'center',
+  },
+  sourceNote: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#526049',
+  },
+});

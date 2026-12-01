@@ -1,22 +1,36 @@
 import React from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { useAuthStore } from '@/store/authStore';
-import { useSettingsStore } from '@/store/settingsStore';
+import { tokens } from '@/shared/theme/tokens';
 
 export default function IndexRoute() {
+  const hasHydrated = useAuthStore((s) => s.hasHydrated);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const onboardingCompleted = useSettingsStore((s) => s.onboardingCompleted);
 
-  // 1. Pintu Depan: Pengguna yang belum terautentikasi (termasuk belum memilih guest) wajib ke login
+  // Tunggu pembacaan sesi login dari AsyncStorage & SecureStore selesai
+  if (!hasHydrated) {
+    return (
+      <View style={styles.loadingWrap}>
+        <ActivityIndicator size="large" color={tokens.colors.primary} />
+      </View>
+    );
+  }
+
+  // Jika belum pernah login (atau sudah logout), arahkan ke halaman login
   if (!isAuthenticated) {
     return <Redirect href="/login" />;
   }
 
-  // 2. Jika sudah terautentikasi tapi belum menyelesaikan onboarding awal
-  if (!onboardingCompleted) {
-    return <Redirect href="/onboarding" />;
-  }
-
-  // 3. Masuk ke dashboard utama
+  // Jika sudah login, langsung masuk ke halaman utama tanpa perlu login ulang
   return <Redirect href="/(tabs)/materi" />;
 }
+
+const styles = StyleSheet.create({
+  loadingWrap: {
+    flex: 1,
+    backgroundColor: tokens.colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

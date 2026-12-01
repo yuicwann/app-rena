@@ -19,7 +19,6 @@ import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
 import {
   StageId,
-  AtmosphereMode,
   RadioStation,
 } from '../../constants/receptionConstants';
 
@@ -27,7 +26,6 @@ interface RadioReceptionCanvasProps {
   currentFreqKHz: number;
   activeStage: StageId;
   onSelectStage: (stage: StageId) => void;
-  atmosphereMode: AtmosphereMode;
   isFocused: boolean;
   resonanceStrength: number;
   isLocked: boolean;
@@ -74,7 +72,6 @@ export function RadioReceptionCanvas({
   currentFreqKHz,
   activeStage,
   onSelectStage,
-  atmosphereMode,
   isFocused,
   resonanceStrength: _resonanceStrength,
   isLocked,
@@ -225,8 +222,6 @@ export function RadioReceptionCanvas({
   const amplifiedRfWave = useMemo(() => buildSinePath(0, CIRCUIT_WAVE_WIDTH, 12, 8, 12), []);
   const audioDemodWave = useMemo(() => buildSinePath(0, CIRCUIT_WAVE_WIDTH, 9, 5, 24), []);
 
-  const isNight = atmosphereMode === 'night';
-
   // Ukuran dimensi layout responsif (gelombang udara berhenti tepat di tepi kiri antena di x=85)
   const airWaveWindowStyle = {
     left: 2 * scale,
@@ -264,29 +259,6 @@ export function RadioReceptionCanvas({
             stroke="#1E293B"
             strokeWidth="1.5"
           />
-
-          {/* Efek Garis Propagasi Langit (Tipis & Tenang) */}
-          {isNight ? (
-            <Path
-              d="M 12 18 Q 180 8 348 18"
-              stroke="#0284C7"
-              strokeWidth="1.2"
-              strokeDasharray="4 4"
-              fill="none"
-              opacity={0.5}
-            />
-          ) : (
-            <Line
-              x1="12"
-              y1="18"
-              x2="348"
-              y2="18"
-              stroke="#475569"
-              strokeWidth="1"
-              strokeDasharray="2 4"
-              opacity={0.4}
-            />
-          )}
 
           {/* Label Frekuensi Gelombang Bebas di Udara (Warna khas masing-masing stasiun) */}
           <SvgText

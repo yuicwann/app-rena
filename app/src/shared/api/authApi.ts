@@ -51,6 +51,11 @@ export interface RegisterClassResponseData {
   createdAt: string;
 }
 
+export interface UpdateProfilePayload {
+  username: string;
+  className: string;
+}
+
 export interface ApiResponse<T> {
   status: 'success';
   data: T;
@@ -103,10 +108,12 @@ export const authApi = {
    */
   async registerClass(
     payload: RegisterClassPayload,
+    token?: string,
     baseUrl?: string
   ): Promise<RegisterClassResponseData> {
     const res = await apiClient<ApiResponse<RegisterClassResponseData>>('/v1/auth/classes', {
       method: 'POST',
+      token,
       body: JSON.stringify({
         name: payload.name.trim(),
         password: payload.password,
@@ -160,6 +167,27 @@ export const authApi = {
     const res = await apiClient<ApiResponse<{ user: AuthUser }>>('/v1/auth/me', {
       method: 'GET',
       token,
+      baseUrl,
+    });
+
+    return res.data;
+  },
+
+  /**
+   * Endpoint Perbarui Profil Siswa Saat Ini: PATCH /v1/auth/me
+   */
+  async updateMe(
+    token: string,
+    payload: UpdateProfilePayload,
+    baseUrl?: string
+  ): Promise<{ user: AuthUser }> {
+    const res = await apiClient<ApiResponse<{ user: AuthUser }>>('/v1/auth/me', {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify({
+        username: payload.username.trim(),
+        className: payload.className.trim(),
+      }),
       baseUrl,
     });
 

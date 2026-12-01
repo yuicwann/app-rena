@@ -52,17 +52,32 @@ export interface ProgressState {
   inspectSimulasiBlock: (blockId: string) => void;
   recordTroubleshootResult: (
     caseId: string,
-    result: { solved: boolean; stars: 0 | 1 | 2 | 3; measurements: number; wrong: number }
+    result: {
+      solved: boolean;
+      stars: 0 | 1 | 2 | 3;
+      measurements: number;
+      wrong: number;
+      suspectBlock?: 'ANT' | 'TUN' | 'IF' | 'LIM' | 'DET' | 'AMP';
+    }
   ) => void;
   recordQuizResult: (
     score: number,
-    byTopic: Record<string, { correct: number; total: number }>
+    byTopic: Record<string, { correct: number; total: number }>,
+    answers?: (number | null)[],
+    onServerEvaluated?: (evaluation: {
+      correct: number;
+      wrong: number;
+      unanswered: number;
+      total: number;
+      score: number;
+      byTopic?: Record<string, { correct: number; total: number }>;
+    }) => void
   ) => void;
   resetProgress: (newUserId?: string | null) => void;
 }
 
-const TOTAL_STEPS = 8;
-const STEP_ORDER = ['m1-s1', 'm1-s2', 'm1-s3', 'm1-s4', 'm2-s1', 'm2-s2', 'm2-s3', 'm2-s4'];
+const STEP_ORDER = ['m1-s1', 'm1-s2', 'm1-s3', 'm1-s4', 'm1-s5'];
+const TOTAL_STEPS = STEP_ORDER.length;
 
 function getContiguousCompletedSteps(steps: readonly string[]): string[] {
   const stepSet = new Set(steps);
@@ -84,31 +99,11 @@ function syncActivityToServer(state: ProgressState) {
   const token = auth.tokens?.sessionToken || auth.tokens?.accessToken;
   if (!token || !canRecord(state.userId)) return;
 
-  const troubleshootPayload: Record<
-    string,
-    { solved: boolean; bestStars: 0 | 1 | 2 | 3; attempts: number }
-  > = {};
-  for (const [caseId, entry] of Object.entries(state.troubleshoot)) {
-    troubleshootPayload[caseId] = {
-      solved: entry.solved,
-      bestStars: entry.bestStars,
-      attempts: entry.attempts,
-    };
-  }
-
   void progressApi
     .syncProgress(token, {
       completedSteps: getContiguousCompletedSteps(state.completedSteps),
       materi: state.materi,
       simulasi: state.simulasi,
-      troubleshoot: troubleshootPayload,
-      quiz: {
-        best: state.quiz.best,
-        history: state.quiz.history.map((entry) => ({
-          date: entry.date,
-          score: entry.score,
-        })),
-      },
     })
     .catch(() => undefined);
 }
@@ -511,10 +506,37 @@ export const useProgressStore = create<ProgressState>()(
             },
           },
         });
-        syncActivityToServer(get());
+
+        const auth = useAuthStore.getState();
+        const token = auth.tokens?.sessionToken || auth.tokens?.accessToken;
+        if (token && result.suspectBlock) {
+          void progressApi
+            .submitTroubleshootAttempt(token, {
+              caseId,
+              suspectBlock: result.suspectBlock,
+              measurements: result.measurements,
+              wrongAttempts: result.wrong,
+            })
+            .then(({ progress: serverProgress }) => {
+              const serverCase = serverProgress.troubleshoot?.[caseId];
+              if (!serverCase || get().userId !== state.userId) return;
+              set((latest) => ({
+                troubleshoot: {
+                  ...latest.troubleshoot,
+                  [caseId]: {
+                    ...(latest.troubleshoot[caseId] || prev),
+                    solved: serverCase.solved,
+                    bestStars: serverCase.bestStars,
+                    attempts: serverCase.attempts,
+                  },
+                },
+              }));
+            })
+            .catch(() => undefined);
+        }
       },
 
-      recordQuizResult: (score, byTopic) => {
+      recordQuizResult: (score, byTopic, answers, onServerEvaluated) => {
         const state = get();
         if (!canRecord(state.userId)) return;
         const prevBest = state.quiz.best;
@@ -530,7 +552,31 @@ export const useProgressStore = create<ProgressState>()(
             history: [historyItem, ...state.quiz.history.slice(0, 19)],
           },
         });
-        syncActivityToServer(get());
+
+        const auth = useAuthStore.getState();
+        const token = auth.tokens?.sessionToken || auth.tokens?.accessToken;
+        if (token && answers) {
+          void progressApi
+            .submitQuizAttempt(token, { answers })
+            .then(({ progress: serverProgress, evaluation }) => {
+              if (get().userId !== state.userId) return;
+              onServerEvaluated?.(evaluation);
+              set((latest) => ({
+                quiz: {
+                  best: serverProgress.quiz.best,
+                  history: serverProgress.quiz.history.slice(0, 20).map((entry) => ({
+                    date: entry.date,
+                    score: entry.score,
+                    byTopic:
+                      evaluation.byTopic ||
+                      latest.quiz.history.find((h) => h.score === entry.score)?.byTopic ||
+                      {},
+                  })),
+                },
+              }));
+            })
+            .catch(() => undefined);
+        }
       },
 
       resetProgress: (newUserId?: string | null) => {

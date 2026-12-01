@@ -2,7 +2,7 @@ import React from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
-import { Card } from '@/shared/ui/Card';
+import { DuoCard } from '@/shared/ui/DuoCard';
 import {
   StageId,
   RECEPTION_STAGES,
@@ -30,7 +30,7 @@ export const StageDetailCard = React.memo(function StageDetailCard({
   const stage = RECEPTION_STAGES[currentStageIndex] ?? RECEPTION_STAGES[0]!;
 
   return (
-    <Card style={styles.container}>
+    <DuoCard variant="subtle" style={styles.container}>
       {/* Tab Navigasi 5 Tahap Sirkuit */}
       <View style={styles.tabBar}>
         {RECEPTION_STAGES.map((item) => {
@@ -69,7 +69,7 @@ export const StageDetailCard = React.memo(function StageDetailCard({
       <Text variant="caption" color={tokens.colors.textSecondary} style={styles.descriptionText}>
         {stage.description}
       </Text>
-    </Card>
+    </DuoCard>
   );
 });
 

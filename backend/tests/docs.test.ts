@@ -5,7 +5,10 @@ import { createApp } from '../src/app';
 
 describe('Swagger Docs Security & Access Control', () => {
   it('rejects public requests without Basic Auth credentials (HTTP 401)', async () => {
-    const env = loadEnv();
+    const env = loadEnv({
+      ...process.env,
+      ENABLE_DOCS: 'true',
+    });
     const deps = await buildDeps(env);
     const app = createApp(deps);
 
@@ -30,7 +33,10 @@ describe('Swagger Docs Security & Access Control', () => {
   });
 
   it('allows access only with valid Basic Auth credentials', async () => {
-    const env = loadEnv();
+    const env = loadEnv({
+      ...process.env,
+      ENABLE_DOCS: 'true',
+    });
     const deps = await buildDeps(env);
     const app = createApp(deps);
 
@@ -66,21 +72,29 @@ describe('Swagger Docs Security & Access Control', () => {
     expect(htmlText.toLowerCase()).toContain('swagger');
   });
 
-  it('blocks access entirely (HTTP 404) when ENABLE_DOCS is false', async () => {
+  it('disables docs by default (HTTP 404) and fails fast in production without real secrets', async () => {
     const env = loadEnv({
       ...process.env,
+      NODE_ENV: 'test',
       ENABLE_DOCS: 'false',
     });
+    expect(env.ENABLE_DOCS).toBe(false);
+
     const deps = await buildDeps(env);
     const app = createApp(deps);
 
-    const validAuth = Buffer.from(`${env.DOCS_USER}:${env.DOCS_PASSWORD}`).toString('base64');
-
+    const validAuth = Buffer.from(`${env.DOCS_USER}:${env.DOCS_PASSWORD ?? ''}`).toString('base64');
     const res = await app.request('/docs', {
       headers: {
         Authorization: `Basic ${validAuth}`,
       },
     });
     expect(res.status).toBe(404);
+
+    expect(() =>
+      loadEnv({
+        NODE_ENV: 'production',
+      })
+    ).toThrow(/JWT_SECRET/);
   });
 });

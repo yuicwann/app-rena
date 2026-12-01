@@ -3,7 +3,7 @@ import { View, StyleSheet, Pressable } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { tokens } from '@/shared/theme/tokens';
 import { Text } from '@/shared/ui/Text';
-import { Card } from '@/shared/ui/Card';
+import { DuoCard } from '@/shared/ui/DuoCard';
 import { DuoButton } from '@/shared/ui/DuoButton';
 import {
   ModulationMode,
@@ -39,7 +39,7 @@ export function OscilloscopeControls({
   const currentStageInfo = SIGNAL_STAGES.find((s) => s.id === stage) ?? SIGNAL_STAGES[0]!;
 
   return (
-    <Card style={styles.container}>
+    <DuoCard variant="subtle" style={styles.container}>
       {/* Mode Switcher: AM vs FM */}
       <View style={styles.modeContainer}>
         <Pressable
@@ -52,7 +52,7 @@ export function OscilloscopeControls({
             variant="bodySmall"
             style={[styles.modeText, mode === 'AM' && styles.modeTextActive]}
           >
-            AM (530 – 1600 kHz)
+            AM (535 – 1605 kHz)
           </Text>
         </Pressable>
 
@@ -169,7 +169,7 @@ export function OscilloscopeControls({
           />
         }
       />
-    </Card>
+    </DuoCard>
   );
 }
 

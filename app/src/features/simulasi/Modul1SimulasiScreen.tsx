@@ -102,13 +102,13 @@ export function Modul1SimulasiScreen() {
         )}
         <View style={styles.bottomControlContent}>
           <Pressable
-            onPress={() => router.dismissTo('/materi/tahap-4')}
+            onPress={() => router.dismissTo('/materi/tahap-5')}
             style={({ pressed }) => [styles.prevButton, pressed && styles.buttonPressed]}
             accessibilityRole="button"
-            accessibilityLabel="Kembali ke Materi 4"
+            accessibilityLabel="Kembali ke Materi 5"
           >
             <Ionicons name="arrow-back" size={24} color={tokens.colors.textSecondary} />
-            <Text style={styles.prevButtonText}>Materi 4</Text>
+            <Text style={styles.prevButtonText}>Materi 5</Text>
           </Pressable>
 
           <Pressable

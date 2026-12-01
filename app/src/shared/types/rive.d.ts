@@ -1,9 +1,9 @@
 declare module '*.riv' {
-  const resourceId: number;
-  export default resourceId;
+  const asset: number;
+  export default asset;
 }
 
 declare module '*.lottie' {
-  const resourceId: number;
-  export default resourceId;
+  const asset: number;
+  export default asset;
 }

@@ -1,27 +1,47 @@
 import { ProgressRepository } from './progress.repository';
+import { AuthRepository } from '../auth/auth.repository';
+import { GoogleSheetsService, StudentRosterInput } from '../../services/googleSheets';
+import { Logger } from '../../shared/logger';
 import {
-  MateriSectionProgress,
+  evaluateTroubleshootAttempt,
+  getPublicQuizCatalog,
+  gradeQuizAttempt,
+  type QuizAttemptEvaluation,
+  type TroubleshootAttemptEvaluation,
+} from './progress.assessment';
+import {
   STEP_ORDER,
-  SyncProgressInput,
   TOTAL_STEPS,
-  TroubleshootCaseProgress,
-  UpdateStepInput,
   UserProgressData,
+  UpdateStepInput,
+  SyncProgressInput,
+  MateriSectionProgress,
+  SubmitQuizAttemptInput,
+  SubmitTroubleshootAttemptInput,
 } from './progress.types';
 import {
-  forbiddenError,
-  stepLockedError,
   tokenInvalidError,
   validationFailedError,
+  stepLockedError,
+  forbiddenError,
 } from '../../shared/errors';
 
 export class ProgressService {
-  constructor(private progressRepo: ProgressRepository) {}
+  constructor(
+    private progressRepo: ProgressRepository,
+    private authRepo?: AuthRepository,
+    private googleSheets?: GoogleSheetsService,
+    private logger?: Logger
+  ) {}
+
+  getQuizCatalog() {
+    return getPublicQuizCatalog();
+  }
 
   async getProgress(userId: string): Promise<UserProgressData> {
     this.assertAuthenticatedStudent(
       userId,
-      'Progres hanya dapat diakses oleh siswa yang sudah login dengan akun kelas valid.'
+      'Progress hanya dapat diakses oleh siswa yang sudah login dengan akun kelas.'
     );
     return this.progressRepo.findByUserId(userId);
   }
@@ -29,19 +49,21 @@ export class ProgressService {
   async recordStep(userId: string, input: UpdateStepInput): Promise<UserProgressData> {
     this.assertAuthenticatedStudent(
       userId,
-      'Progres hanya dapat diperbarui oleh siswa yang sudah login dengan akun kelas valid.'
+      'Progress hanya dapat diperbarui oleh siswa yang sudah login dengan akun kelas.'
     );
-    const stepIndex = this.assertKnownStep(input.stepId);
+    const targetIndex = this.assertKnownStep(input.stepId);
+
     const current = await this.progressRepo.findByUserId(userId);
-    const isCompleted = input.completed ?? true;
+    const isCompleted = input.completed !== false;
 
     if (isCompleted) {
-      this.assertSequentialPrerequisite(current.completedSteps, stepIndex, input.stepId);
+      this.assertSequentialPrerequisite(current.completedSteps, targetIndex, input.stepId);
     } else {
-      this.assertCanUncomplete(current.completedSteps, stepIndex, input.stepId);
+      this.assertCanUncomplete(current.completedSteps, targetIndex, input.stepId);
     }
 
     const completedSteps = this.resolveCompletedSteps(current.completedSteps, input.stepId, isCompleted);
+
     const updatedProgress: UserProgressData = {
       ...current,
       completedSteps,
@@ -72,12 +94,167 @@ export class ProgressService {
       progressPercentage: this.calculatePercentage(completedSteps),
       materi: this.mergeMateriRecords(current.materi, input.materi),
       simulasi: this.mergeSimulasi(current.simulasi, input.simulasi),
-      troubleshoot: this.mergeTroubleshoot(current.troubleshoot, input.troubleshoot),
-      quiz: this.mergeQuiz(current.quiz, input.quiz),
+      // Skor kuis & bintang studi kasus hanya dapat diperbarui lewat endpoint penilaian server-side
+      troubleshoot: current.troubleshoot,
+      quiz: current.quiz,
       updatedAt: new Date().toISOString(),
     };
 
     return this.progressRepo.save(userId, synced);
+  }
+
+  async submitQuizAttempt(
+    userId: string,
+    input: SubmitQuizAttemptInput,
+    options?: { requireSpreadsheet?: boolean; enforcePrerequisites?: boolean }
+  ): Promise<{
+    progress: UserProgressData;
+    evaluation: QuizAttemptEvaluation;
+    spreadsheet: { synced: boolean; updatedRange?: string };
+  }> {
+    this.assertAuthenticatedStudent(
+      userId,
+      'Penilaian kuis membutuhkan sesi login akun kelas yang valid.'
+    );
+    const current = await this.progressRepo.findByUserId(userId);
+    if (options?.enforcePrerequisites) {
+      const m1FinalIdx = (STEP_ORDER as readonly string[]).indexOf('m1-s5');
+      this.assertSequentialPrerequisite(current.completedSteps, m1FinalIdx + 1, 'm1-evaluasi');
+    }
+
+    const evaluation = gradeQuizAttempt(input.answers);
+    const nowIso = new Date().toISOString();
+
+    const prevBest = current.quiz.best;
+    const nextBest = prevBest === null ? evaluation.score : Math.max(prevBest, evaluation.score);
+    const attemptNumber = current.quiz.history.length + 1;
+
+    const nextProgress: UserProgressData = {
+      ...current,
+      quiz: {
+        best: nextBest,
+        history: [{ date: nowIso, score: evaluation.score }, ...current.quiz.history].slice(0, 50),
+      },
+      updatedAt: nowIso,
+    };
+
+    const saved = await this.progressRepo.save(userId, nextProgress);
+    const spreadsheet = await this.syncQuizToSpreadsheet(
+      userId,
+      nowIso,
+      attemptNumber,
+      evaluation,
+      input.answers,
+      options?.requireSpreadsheet ?? false
+    );
+
+    return { progress: saved, evaluation, spreadsheet };
+  }
+
+  private async syncQuizToSpreadsheet(
+    userId: string,
+    submittedAt: string,
+    attemptNumber: number,
+    evaluation: QuizAttemptEvaluation,
+    answers: readonly (number | null)[],
+    strict: boolean
+  ): Promise<{ synced: boolean; updatedRange?: string }> {
+    if (!this.googleSheets || (!strict && !this.googleSheets.isConfigured())) {
+      return { synced: false };
+    }
+
+    try {
+      const user = await this.authRepo?.findUserByIdWithClass(userId).catch(() => null);
+      const studentName = user?.username || user?.name || userId;
+      const className = user?.class?.name || '-';
+
+      const res = await this.googleSheets.appendQuizResult({
+        submittedAt,
+        studentName,
+        className,
+        attemptNumber,
+        score: evaluation.score,
+        correct: evaluation.correct,
+        wrong: evaluation.wrong,
+        unanswered: evaluation.unanswered,
+        total: evaluation.total,
+        answers,
+      });
+
+      if (
+        typeof this.googleSheets.syncStudentRoster === 'function' &&
+        typeof this.authRepo?.listStudentsWithQuizProgress === 'function'
+      ) {
+        void this.authRepo
+          .listStudentsWithQuizProgress()
+          .then((students) => {
+            const mapped: StudentRosterInput[] = students.map((s) => {
+              const quizObj = (s.progress?.quiz ?? null) as {
+                history?: Array<{ score?: number; date?: string }>;
+              } | null;
+              const history = Array.isArray(quizObj?.history) ? quizObj!.history : [];
+              const scores = history
+                .map((h) => Number(h.score))
+                .filter((n) => !Number.isNaN(n));
+              return {
+                studentName: s.username || s.name,
+                className: s.class?.name || '-',
+                registeredAt: s.createdAt.toISOString(),
+                quizScores: scores,
+                lastQuizScore: scores.length > 0 ? scores[0]! : null,
+                lastQuizAt: history[0]?.date ?? null,
+              };
+            });
+            return this.googleSheets?.syncStudentRoster(mapped);
+          })
+          .catch(() => undefined);
+      }
+
+      return { synced: true, updatedRange: res.updatedRange };
+    } catch (err) {
+      if (strict) {
+        throw err;
+      }
+      this.logger?.warn({
+        message: 'Sinkronisasi otomatis kuis ke Google Spreadsheet dilewati karena kendala koneksi/konfigurasi.',
+        userId,
+      });
+      return { synced: false };
+    }
+  }
+
+  async submitTroubleshootAttempt(
+    userId: string,
+    input: SubmitTroubleshootAttemptInput
+  ): Promise<{ progress: UserProgressData; evaluation: TroubleshootAttemptEvaluation }> {
+    this.assertAuthenticatedStudent(
+      userId,
+      'Penilaian studi kasus membutuhkan sesi login akun kelas yang valid.'
+    );
+    const current = await this.progressRepo.findByUserId(userId);
+    const evaluation = evaluateTroubleshootAttempt(
+      input.caseId,
+      input.suspectBlock,
+      input.measurements,
+      input.wrongAttempts
+    );
+
+    const prev = current.troubleshoot[input.caseId];
+    const nextProgress: UserProgressData = {
+      ...current,
+      troubleshoot: {
+        ...current.troubleshoot,
+        [input.caseId]: {
+          solved: Boolean(prev?.solved || evaluation.solved),
+          bestStars: Math.max(prev?.bestStars ?? 0, evaluation.stars) as 0 | 1 | 2 | 3,
+          attempts: (prev?.attempts ?? 0) + 1,
+        },
+      },
+      updatedAt: new Date().toISOString(),
+    };
+
+    const saved = await this.progressRepo.save(userId, nextProgress);
+    return { progress: saved, evaluation };
   }
 
   async resetProgress(userId: string): Promise<UserProgressData> {
@@ -218,7 +395,10 @@ export class ProgressService {
     for (const [sectionId, entry] of Object.entries(incoming)) {
       const prev = merged[sectionId];
       merged[sectionId] = {
-        cardsSeen: Array.from(new Set([...(prev?.cardsSeen ?? []), ...entry.cardsSeen])),
+        cardsSeen: Array.from(new Set([...(prev?.cardsSeen ?? []), ...entry.cardsSeen])).slice(
+          0,
+          50
+        ),
         completed: Boolean(prev?.completed || entry.completed),
         quickCheckPassedFirstTry: Boolean(
           prev?.quickCheckPassedFirstTry || entry.quickCheckPassedFirstTry
@@ -237,49 +417,10 @@ export class ProgressService {
       [...current.runs, ...(incoming.runs ?? [])].map((run) => [`${run.mode}:${run.date}`, run])
     );
     return {
-      runs: Array.from(runMap.values()),
+      runs: Array.from(runMap.values()).slice(-100),
       inspectedBlocks: Array.from(
         new Set([...current.inspectedBlocks, ...(incoming.inspectedBlocks ?? [])])
-      ),
-    };
-  }
-
-  private mergeTroubleshoot(
-    current: Record<string, TroubleshootCaseProgress>,
-    incoming?: Record<string, TroubleshootCaseProgress>
-  ): Record<string, TroubleshootCaseProgress> {
-    if (!incoming) return current;
-    const merged: Record<string, TroubleshootCaseProgress> = { ...current };
-    for (const [caseId, entry] of Object.entries(incoming)) {
-      const prev = merged[caseId];
-      merged[caseId] = {
-        solved: Boolean(prev?.solved || entry.solved),
-        bestStars: Math.max(prev?.bestStars ?? 0, entry.bestStars) as 0 | 1 | 2 | 3,
-        attempts: Math.max(prev?.attempts ?? 0, entry.attempts),
-      };
-    }
-    return merged;
-  }
-
-  private mergeQuiz(
-    current: UserProgressData['quiz'],
-    incoming?: SyncProgressInput['quiz']
-  ): UserProgressData['quiz'] {
-    if (!incoming) return current;
-    const scores = [current.best, incoming.best ?? null].filter(
-      (score): score is number => score !== null
-    );
-    const historyMap = new Map(
-      [...current.history, ...(incoming.history ?? [])].map((entry) => [
-        `${entry.date}:${entry.score}`,
-        entry,
-      ])
-    );
-    return {
-      best: scores.length > 0 ? Math.max(...scores) : null,
-      history: Array.from(historyMap.values())
-        .sort((a, b) => b.date.localeCompare(a.date))
-        .slice(0, 50),
+      ).slice(0, 20),
     };
   }
 }

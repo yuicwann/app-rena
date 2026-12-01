@@ -17,7 +17,6 @@ import {
   DashboardTopBar,
   GuestLoginPromptModal,
   TimelineStepRow,
-  UpcomingModuleHeader,
 } from './components';
 
 export function MateriScreen() {
@@ -48,7 +47,7 @@ export function MateriScreen() {
   const flowPercent = signedIn
     ? Math.min(
         100,
-        material.count * 15 +
+        material.count * 12 +
           (simulated ? 15 : 0) +
           (troubleshootSolved ? 10 : 0) +
           (evaluated ? 15 : 0)
@@ -100,7 +99,6 @@ export function MateriScreen() {
   );
 
   const module1 = modulesData[0];
-  const module2 = modulesData[1];
 
   const getStagePresentation = (stepId: string, stepTitle: string) => {
     if (stepId === 'm1-s1') {
@@ -243,8 +241,6 @@ export function MateriScreen() {
             })}
           </View>
         )}
-
-        {module2 && <UpcomingModuleHeader module={module2} />}
 
         {owned && !!progress.syncError && (
           <View style={styles.syncNoteCard}>

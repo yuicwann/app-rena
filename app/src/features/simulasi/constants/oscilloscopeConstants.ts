@@ -48,7 +48,7 @@ export interface ModulationConfig {
 export const MODULATION_CONFIGS: Record<ModulationMode, ModulationConfig> = {
   AM: {
     mode: 'AM',
-    freqRangeText: '530 – 1.600 kHz',
+    freqRangeText: '535 – 1605 kHz',
     standardIF: '455 kHz',
     standardIFValueKHz: 455,
     description:

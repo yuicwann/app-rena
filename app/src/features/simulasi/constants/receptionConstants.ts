@@ -61,38 +61,6 @@ export function calculateCapacitancePf(freqKHz: number, inductanceUh = TUNER_IND
   return Math.round(cFarad * 1e12 * 10) / 10;
 }
 
-export type AtmosphereMode = 'day' | 'night';
-
-export interface AtmosphereInfo {
-  mode: AtmosphereMode;
-  title: string;
-  subtitle: string;
-  description: string;
-  layerHighlight: string;
-  rangeKm: string;
-}
-
-export const ATMOSPHERE_MODES: Record<AtmosphereMode, AtmosphereInfo> = {
-  day: {
-    mode: 'day',
-    title: 'Siang Hari (Gelombang Tanah)',
-    subtitle: 'Lapisan D Menyerap Sinyal AM',
-    description:
-      'Radiasi ultraviolet matahari membentuk Lapisan D ionosfer yang sangat padat. Lapisan ini menyerap gelombang radio AM. Akibatnya, penerima hanya dapat menangkap gelombang tanah (ground wave) dengan jangkauan terbatas.',
-    layerHighlight: 'Lapisan D (60–90 km) Aktif & Menyerap Energi',
-    rangeKm: '50 – 150 km',
-  },
-  night: {
-    mode: 'night',
-    title: 'Malam Hari (Gelombang Langit / Sky Wave)',
-    subtitle: 'Pantulan Ionosfer Lapisan F',
-    description:
-      'Saat matahari terbenam, Lapisan D lenyap karena rekombinasi elektron. Gelombang radio AM menembus lebih tinggi ke Lapisan F dan dipantulkan kembali ke bumi, melompat ribuan kilometer melintasi pulau!',
-    layerHighlight: 'Lapisan F (150–400 km) Memantulkan Gelombang AM',
-    rangeKm: '800 – 2.000+ km',
-  },
-};
-
 export type StageId = 'antena' | 'tuner' | 'amplifier' | 'demodulator' | 'speaker';
 
 export interface StageDefinition {

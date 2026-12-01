@@ -113,7 +113,7 @@
       "m1-s3",
       "m1-s4"
     ],
-    "activeStepId": "m2-s1",
+    "activeStepId": "m1-s5",
     "progressPercentage": 50,
     "materi": {},
     "simulasi": {
@@ -189,10 +189,11 @@
       "m1-s1",
       "m1-s2",
       "m1-s3",
-      "m1-s4"
+      "m1-s4",
+      "m1-s5"
     ],
-    "activeStepId": "m2-s1",
-    "progressPercentage": 50,
+    "activeStepId": "m1-s5",
+    "progressPercentage": 56,
     "materi": {
       "modul-1": {
         "cardsSeen": [],
@@ -209,6 +210,10 @@
         {
           "mode": "FM",
           "date": "2026-11-20T17:25:58.972Z"
+        },
+        {
+          "mode": "FM",
+          "date": "2026-11-25T08:54:42.469Z"
         }
       ],
       "inspectedBlocks": []
@@ -217,7 +222,7 @@
       "case-01": {
         "solved": true,
         "bestStars": 3,
-        "attempts": 29
+        "attempts": 32
       },
       "case-02": {
         "solved": true,
@@ -225,15 +230,54 @@
         "attempts": 5
       },
       "case-03": {
-        "solved": false,
-        "bestStars": 0,
-        "attempts": 10
+        "solved": true,
+        "bestStars": 3,
+        "attempts": 11
+      },
+      "case-04": {
+        "solved": true,
+        "bestStars": 1,
+        "attempts": 3
       }
     },
+    "quiz": {
+      "best": 40,
+      "history": [
+        {
+          "date": "2026-11-23T14:28:15.414Z",
+          "score": 40
+        }
+      ]
+    },
+    "updatedAt": "2026-11-25T09:20:37.300Z"
+  },
+  "17a6a5da-7f19-440e-8321-0bfa5d2b40b5": {
+    "userId": "17a6a5da-7f19-440e-8321-0bfa5d2b40b5",
+    "completedSteps": [
+      "m1-s1",
+      "m1-s2",
+      "m1-s3",
+      "m1-s4",
+      "m1-s5"
+    ],
+    "activeStepId": "m1-s5",
+    "progressPercentage": 56,
+    "materi": {
+      "modul-1": {
+        "cardsSeen": [],
+        "completed": true,
+        "quickCheckPassedFirstTry": false
+      }
+    },
+    "simulasi": {
+      "runs": [],
+      "inspectedBlocks": []
+    },
+    "troubleshoot": {},
     "quiz": {
       "best": null,
       "history": []
     },
-    "updatedAt": "2026-11-22T13:36:28.445Z"
+    "updatedAt": "2026-11-25T10:05:48.619Z"
   }
 }

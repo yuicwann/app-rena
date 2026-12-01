@@ -1,37 +1,63 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, Alert, GestureResponderEvent, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect, useState } from 'react';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/shared/ui/Text';
 import { tokens } from '@/shared/theme/tokens';
-import { clamp } from '@/shared/lib/clamp';
+import { useReducedMotion } from '@/shared/hooks/useReducedMotion';
 import { useAuthStore } from '@/store/authStore';
 import { useProgressStore } from '@/store/progressStore';
+import { MateriLessonShell } from '../components/MateriLessonShell';
 import { lessonStyles } from '../components/lessonStyles';
-import { LimiterWaves } from '../components/tahap3/LimiterWaves';
-import { LimiterMode, limiterVerdict } from '../components/tahap3/limiterSignal';
+import { useLessonAnimationActive } from '../hooks/useLessonAnimationActive';
+import { BlockCaptionCard } from '../components/tahap1/BlockCaptionCard';
+import { BlockDiagramSvg } from '../components/tahap1/BlockDiagramSvg';
+import { LiveOscilloscope } from '../components/tahap1/LiveOscilloscope';
+import { StepDotsAndControls } from '../components/tahap1/StepDotsAndControls';
+import {
+  AM_BLOCK_FUNCTIONS,
+  BLOCK_SOURCE_CITATION,
+  FM_BLOCK_FUNCTIONS,
+  ReceiverMode,
+  getDiagramConfig,
+} from '../components/tahap1/tahap1Data';
 
 export function MateriAjarTopik3Screen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const [mode, setMode] = useState<LimiterMode>('fm');
-  const [enabled, setEnabled] = useState(true);
-  const [threshold, setThreshold] = useState(62);
-  const [trackWidth, setTrackWidth] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const animationActive = useLessonAnimationActive();
+  const reducedMotion = useReducedMotion();
+  const [mode, setMode] = useState<ReceiverMode>('fm');
+  const [activeStageIndex, setActiveStageIndex] = useState(0);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+
   const isGuest = useAuthStore((state) => state.isGuest);
   const completeStep = useProgressStore((state) => state.completeStep);
   const isCompleted = useProgressStore((state) => state.completedSteps.includes('m1-s3'));
-  const bottomPadding = Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 8) + 12;
 
-  const changeThreshold = (event: GestureResponderEvent) => {
-    if (trackWidth > 0) {
-      setThreshold(clamp(Math.round(25 + event.nativeEvent.locationX / trackWidth * 70), 25, 95));
-    }
+  const diagramConfig = getDiagramConfig(mode);
+  const nodeCount = diagramConfig.nodes.length;
+  const isFM = mode === 'fm';
+  const blockFunctions = isFM ? FM_BLOCK_FUNCTIONS : AM_BLOCK_FUNCTIONS;
+
+  useEffect(() => {
+    if (!isAutoPlaying || !animationActive || reducedMotion) return;
+    const timer = setInterval(() => {
+      setActiveStageIndex((prev) => (prev + 1) % nodeCount);
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [isAutoPlaying, animationActive, reducedMotion, nodeCount]);
+
+  const handleSelectMode = (nextMode: ReceiverMode) => {
+    setMode(nextMode);
+    setActiveStageIndex(0);
   };
+
+  const handleSelectBlock = (index: number) => {
+    setIsAutoPlaying(false);
+    setActiveStageIndex(index);
+  };
+
   const finish = async () => {
     if (isGuest) {
       Alert.alert('Masuk akun kelas', 'Masuk untuk menyimpan progres belajar.');
@@ -54,140 +80,233 @@ export function MateriAjarTopik3Screen() {
     }
   };
 
-  const verdictStyle = enabled && mode === 'fm'
-    ? styles.verdictSuccess
-    : !enabled && mode === 'am' ? styles.verdictInfo : styles.verdictWarning;
-
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.topAppBar}>
-        <View style={styles.topRow}>
-          <Pressable onPress={() => router.dismissTo('/(tabs)/materi')} style={({ pressed }) => [styles.backButton, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Keluar ke Daftar Modul">
-            <Ionicons name="arrow-back" size={20} color={tokens.colors.text} />
-          </Pressable>
-          <View style={styles.headerTitleCol}>
-            <Text style={styles.breadcrumb}>Modul 1 / Materi 3</Text>
-            <Text style={styles.mainTitle}>Teori Penerima Radio</Text>
-          </View>
-        </View>
-        <View style={styles.segmentedBar}>
-          <View style={[styles.segment, styles.segmentActive]} />
-          <View style={[styles.segment, styles.segmentActive]} />
-          <View style={[styles.segment, styles.segmentActive]} />
-          <View style={styles.segment} />
-        </View>
+    <MateriLessonShell
+      step={3}
+      breadcrumb="Modul 1 / Materi 3"
+      contentStyle={styles.scrollContent}
+      prevLabel="Materi 2"
+      prevAccessibilityLabel="Kembali ke Materi 2"
+      onPrev={() => router.dismissTo('/materi/tahap-2')}
+      nextLabel="Lanjut Materi 4"
+      nextAccessibilityLabel="Lanjut ke Materi 4"
+      onNext={finish}
+      isSubmitting={isSubmitting}
+      footerError={error}
+    >
+      <View style={lessonStyles.introduction}>
+        <Text style={lessonStyles.topicHeading}>Diagram Blok Penerima Radio</Text>
+        <Text style={lessonStyles.explanation}>
+          Kenali urutan blok dan fungsi tiap bagian pada penerima superheterodyne AM dan FM.
+        </Text>
       </View>
 
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.introduction}>
-          <Text style={styles.topicHeading}>Limiter: Pemotong Derau</Text>
-          <Text style={styles.explanation}>Pengaruh pembatasan amplitudo pada FM dan AM</Text>
-        </View>
-
-        <View style={styles.simulator}>
-          <View style={styles.modeRow}>
-            <Text style={styles.controlLabel}>Jenis modulasi</Text>
-            <View style={styles.modeToggle}>
-              <Pressable onPress={() => setMode('fm')} style={({ pressed }) => [styles.modeChip, mode === 'fm' && styles.modeChipActive, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Pilih Mode FM" accessibilityState={{ selected: mode === 'fm' }}>
-                <Text style={[styles.modeText, mode === 'fm' && styles.modeTextActive]}>FM</Text>
-              </Pressable>
-              <Pressable onPress={() => setMode('am')} style={({ pressed }) => [styles.modeChip, mode === 'am' && styles.modeChipActive, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Pilih Mode AM" accessibilityState={{ selected: mode === 'am' }}>
-                <Text style={[styles.modeText, mode === 'am' && styles.modeTextActive]}>AM</Text>
-              </Pressable>
-            </View>
+      <View style={lessonStyles.simulator}>
+        <View style={styles.simHeader}>
+          <View style={styles.simTitleCol}>
+            <Text style={styles.simSectionLabel}>1. Diagram Blok Interaktif</Text>
+            <Text style={lessonStyles.sectionTitle}>{diagramConfig.heading}</Text>
           </View>
-          <View style={styles.monitor}>
-            <View style={styles.monitorHeader}>
-              <View style={styles.monitorTitle}>
-                <Text style={styles.monitorLabel}>Sinyal masuk & keluar</Text>
-              </View>
-              <Pressable onPress={() => setPaused((value) => !value)} style={({ pressed }) => [styles.playButton, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel={paused ? 'Putar gelombang' : 'Jeda gelombang'}>
-                <Ionicons name={paused ? 'play' : 'pause'} size={18} color="#ffffff" />
-                <Text style={styles.playButtonText}>{paused ? 'Putar' : 'Jeda'}</Text>
-              </Pressable>
-            </View>
-            <LimiterWaves mode={mode} enabled={enabled} threshold={threshold} paused={paused} />
-            <Text style={styles.monitorLegend}>Garis kuning: ambang potong. Garis biru: selubung AM asli.</Text>
-          </View>
-          <View style={styles.controls}>
-            <View style={styles.modeRow}>
-              <Text style={styles.controlLabel}>Pembatas amplitudo</Text>
-              <Pressable onPress={() => setEnabled((value) => !value)} style={({ pressed }) => [styles.limiterButton, enabled && styles.limiterEnabled, pressed && styles.buttonPressed]} accessibilityRole="switch" accessibilityLabel="Limiter" accessibilityState={{ checked: enabled }}>
-                <Ionicons name={enabled ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={enabled ? '#ffffff' : tokens.colors.textSecondary} />
-                <Text style={[styles.modeText, enabled && styles.modeTextActive]}>Limiter {enabled ? 'ON' : 'OFF'}</Text>
-              </Pressable>
-            </View>
-            <View style={styles.thresholdControl}>
-              <View style={styles.thresholdHeader}>
-                <Text style={styles.controlLabel}>Ambang batas potong</Text>
-                <Text style={styles.thresholdValue}>{threshold}%</Text>
-              </View>
-              <View
-                style={styles.sliderTouchArea}
-                onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
-                onStartShouldSetResponder={() => true}
-                onResponderGrant={changeThreshold}
-                onResponderMove={changeThreshold}
-                onResponderTerminationRequest={() => false}
-                accessible accessibilityRole="adjustable" accessibilityLabel="Ambang batas potong"
-                accessibilityValue={{ min: 25, max: 95, now: threshold, text: `${threshold} persen` }}
-                accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-                onAccessibilityAction={(event) => {
-                  if (event.nativeEvent.actionName === 'increment') setThreshold((value) => clamp(value + 1, 25, 95));
-                  if (event.nativeEvent.actionName === 'decrement') setThreshold((value) => clamp(value - 1, 25, 95));
-                }}
-              >
-                <View pointerEvents="none" style={styles.sliderTrack}>
-                  <View style={[styles.sliderFill, { width: `${(threshold - 25) / 70 * 100}%` }]} />
-                  <View style={[styles.sliderThumb, { left: `${(threshold - 25) / 70 * 100}%` }]} />
-                </View>
-              </View>
-              <View style={styles.thresholdHeader}><Text style={styles.legend}>25%</Text><Text style={styles.legend}>95%</Text></View>
-            </View>
-          </View>
-          <View style={[styles.verdict, verdictStyle]} accessibilityLiveRegion="polite">
-            <Ionicons name={enabled && mode === 'fm' ? 'checkmark-circle-outline' : 'information-circle-outline'} size={22} color={tokens.colors.textSecondary} />
-            <Text style={styles.verdictText}>{limiterVerdict(mode, enabled, threshold)}</Text>
+          <View style={styles.ifBadge}>
+            <Text style={styles.ifBadgeText}>{diagramConfig.ifBadge}</Text>
           </View>
         </View>
 
-        <View style={styles.explanationSection}>
-          <Text style={styles.sectionTitle}>Kenapa limiter tidak dipakai sebelum detektor AM?</Text>
-          <Text style={styles.explanation}>Pada AM, informasi suara tersimpan pada perubahan amplitudo. Pemotongan selubung sinyal ikut mengubah pesan audio dan menyebabkan distorsi.</Text>
-          <Text style={styles.explanation}>Pada FM, informasi tersimpan pada perubahan frekuensi. Limiter menekan variasi amplitudo sebelum demodulator. Derau yang mengubah fase atau frekuensi masih dapat memengaruhi penerimaan.</Text>
+        <View style={lessonStyles.modeRow}>
+          <Text style={lessonStyles.controlLabel}>Pita siaran</Text>
+          <View style={lessonStyles.modeToggle}>
+            <Pressable
+              onPress={() => handleSelectMode('fm')}
+              style={({ pressed }) => [
+                lessonStyles.modeChip,
+                isFM && styles.modeChipActive,
+                pressed && lessonStyles.buttonPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Pilih Mode FM"
+              accessibilityState={{ selected: isFM }}
+            >
+              <Text style={[lessonStyles.modeText, isFM && lessonStyles.modeTextActive]}>
+                FM
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => handleSelectMode('am')}
+              style={({ pressed }) => [
+                lessonStyles.modeChip,
+                !isFM && styles.modeChipActive,
+                pressed && lessonStyles.buttonPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Pilih Mode AM"
+              accessibilityState={{ selected: !isFM }}
+            >
+              <Text style={[lessonStyles.modeText, !isFM && lessonStyles.modeTextActive]}>
+                AM
+              </Text>
+            </Pressable>
+          </View>
         </View>
-        {!!error && <Text color={tokens.colors.error}>{error}</Text>}
-      </ScrollView>
 
-      <View style={[styles.bottomControlBar, { paddingBottom: bottomPadding }]}>
-        <View style={styles.bottomControlContent}>
-          <Pressable onPress={() => router.dismissTo('/materi/tahap-2')} style={({ pressed }) => [styles.prevButton, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Kembali ke Materi 2">
-            <Ionicons name="arrow-back" size={24} color={tokens.colors.textSecondary} />
-            <Text style={styles.prevButtonText}>Materi 2</Text>
-          </Pressable>
-          <Pressable onPress={finish} disabled={isSubmitting} style={({ pressed }) => [styles.nextStepButton, isSubmitting && styles.buttonDisabled, pressed && styles.buttonPressed]} accessibilityRole="button" accessibilityLabel="Lanjut ke Materi 4" accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }}>
-            {isSubmitting ? <ActivityIndicator color="#ffffff" /> : <>
-              <Text style={styles.nextStepButtonText}>Lanjut Materi 4</Text>
-              <Ionicons name="arrow-forward" size={24} color="#ffffff" />
-            </>}
-          </Pressable>
+        <Text style={styles.modeSummary}>{diagramConfig.banner}</Text>
+
+        <BlockDiagramSvg
+          mode={mode}
+          activeIndex={activeStageIndex}
+          onSelectNode={handleSelectBlock}
+        />
+
+        <View style={lessonStyles.monitor}>
+          <LiveOscilloscope
+            activeIndex={activeStageIndex}
+            mode={mode}
+            isPaused={!isAutoPlaying || !animationActive || reducedMotion}
+          />
         </View>
+
+        <BlockCaptionCard mode={mode} activeIndex={activeStageIndex} />
+
+        <StepDotsAndControls
+          totalSteps={nodeCount}
+          activeIndex={activeStageIndex}
+          mode={mode}
+          onSelectIndex={handleSelectBlock}
+          isAutoPlaying={isAutoPlaying}
+          onToggleAuto={() => setIsAutoPlaying((value) => !value)}
+        />
       </View>
-    </SafeAreaView>
+
+      <View style={styles.functionsSection}>
+        <Text style={lessonStyles.sectionTitle}>
+          {isFM ? '2. Fungsi Bagian Penerima FM (10 Bagian)' : '2. Fungsi Bagian Penerima AM (5 Bagian)'}
+        </Text>
+        <Text style={lessonStyles.explanation}>
+          {isFM
+            ? 'Penerima FM memperbaiki selektivitas saluran berdekatan dengan frekuensi menengah tetap 10,7 MHz:'
+            : 'Penerima AM menggunakan jalur umpan balik AGC dan menguatkan sinyal pada frekuensi menengah tetap 455 kHz:'}
+        </Text>
+
+        <View style={styles.listCard}>
+          {blockFunctions.map((item, index) => (
+            <View key={item.name} style={[styles.stepRow, index > 0 && styles.stepRowBorder]}>
+              <View style={styles.stepBadge}>
+                <Text style={styles.stepBadgeText}>{index + 1}</Text>
+              </View>
+              <View style={styles.stepBodyCol}>
+                <Text style={styles.stepTitle}>{item.name}</Text>
+                <Text style={styles.stepBody}>{item.desc}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+
+        <Text style={styles.sourceNote}>{BLOCK_SOURCE_CITATION}</Text>
+      </View>
+    </MateriLessonShell>
   );
 }
 
 const styles = StyleSheet.create({
-  ...lessonStyles,
-  controls: { gap: 20 },
-  limiterButton: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, borderWidth: 1, borderColor: '#777777', backgroundColor: '#ffffff' },
-  limiterEnabled: { backgroundColor: '#58cc02', borderColor: '#46a302' },
-  thresholdControl: { gap: 4 },
-  thresholdHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  thresholdValue: { fontSize: 22, lineHeight: 28, fontWeight: '800', color: tokens.colors.text, fontVariant: ['tabular-nums'] },
-  verdict: { flexDirection: 'row', alignItems: 'flex-start', padding: 16, borderRadius: 12, gap: 10 },
-  verdictSuccess: { backgroundColor: '#eefce6' },
-  verdictInfo: { backgroundColor: '#efeded' },
-  verdictWarning: { backgroundColor: '#fffbea' },
-  verdictText: { flex: 1, fontSize: 14, lineHeight: 22, color: tokens.colors.textSecondary },
+  scrollContent: {
+    gap: 24,
+  },
+  simHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  simTitleCol: {
+    flexShrink: 1,
+    gap: 2,
+  },
+  simSectionLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '800',
+    color: tokens.colors.textMuted,
+  },
+  ifBadge: {
+    backgroundColor: '#f5f3f3',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  ifBadgeText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '800',
+    color: '#246303',
+  },
+  modeChipActive: {
+    backgroundColor: '#2b6c00',
+  },
+  modeSummary: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: tokens.colors.textSecondary,
+  },
+  functionsSection: {
+    borderTopWidth: 1,
+    borderTopColor: '#e5e5e5',
+    paddingTop: 20,
+    gap: 12,
+  },
+  listCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+  },
+  stepRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 12,
+  },
+  stepRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: '#efeded',
+  },
+  stepBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#efeded',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  stepBadgeText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '800',
+    color: tokens.colors.text,
+  },
+  stepBodyCol: {
+    flex: 1,
+    gap: 2,
+  },
+  stepTitle: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '800',
+    color: tokens.colors.text,
+  },
+  stepBody: {
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: tokens.colors.textSecondary,
+  },
+  sourceNote: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: '600',
+    color: '#526049',
+  },
 });

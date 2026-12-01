@@ -3,7 +3,14 @@ import { Hasher } from '../../services/hasher';
 import { IpBlockerService } from '../../services/ipBlocker';
 import { TokenService, SessionResult } from '../../services/tokens';
 import { SessionService } from '../../services/betterAuth';
-import { LoginInput, RegisterStudentInput, RegisterClassInput, RefreshTokenInput } from './auth.schema';
+import { GoogleSheetsService, StudentRosterInput } from '../../services/googleSheets';
+import {
+  LoginInput,
+  RegisterStudentInput,
+  RegisterClassInput,
+  RefreshTokenInput,
+  UpdateProfileInput,
+} from './auth.schema';
 import { AuthUserResponse, LoginResult, ClassResponse } from './auth.types';
 import { buildLoginKeys, buildInternalEmail, LoginKeys, normalizeKey } from '../../shared/strings';
 import {
@@ -11,7 +18,13 @@ import {
   invalidCredentialsError,
   accountDisabledError,
   conflictError,
+  notFoundError,
 } from '../../shared/errors';
+
+const BUILTIN_CLASSES: Record<string, string> = {
+  'xi tav 1': 'XI TAV 1',
+  'xi tav 2': 'XI TAV 2',
+};
 
 export class AuthService {
   constructor(
@@ -19,7 +32,8 @@ export class AuthService {
     private hasher: Hasher,
     private tokenService: TokenService,
     private ipBlocker: IpBlockerService,
-    private sessionService: SessionService
+    private sessionService: SessionService,
+    private googleSheets?: GoogleSheetsService
   ) {}
 
   /**
@@ -65,11 +79,13 @@ export class AuthService {
       return this.issueSession(updatedStudent, classRecord, ip);
     }
 
-    // Murid belum ada di kelas ini: simpan password murid baru dan buat akun
-    const userPasswordHash = await this.hasher.hash(input.password);
-    await this.recordLoginSuccess(ip, classRecord, keys);
-    const newStudent = await this.findOrCreateStudent(classRecord, studentName, userPasswordHash);
-    return this.issueSession(newStudent, classRecord, ip);
+    // Murid belum terdaftar di kelas ini -> tolak login (pendaftaran dilakukan via /register-student)
+    return this.failLogin(
+      ip,
+      keys,
+      'Akun siswa belum terdaftar di kelas ini atau kredensial tidak valid.',
+      classRecord.id
+    );
   }
 
   /**
@@ -81,22 +97,37 @@ export class AuthService {
     const keys = buildLoginKeys(input);
     const classRecord = await this.findActiveClass(ip, keys);
 
-    const displayName = input.username.trim();
+    const displayName = input.username.trim().replace(/\s+/g, ' ');
     const studentUserKey = normalizeKey(displayName);
 
     const existingStudent = await this.repo.findStudentInClass(classRecord.id, studentUserKey);
     if (existingStudent) {
       throw conflictError(
-        `Murid '${displayName}' sudah terdaftar di kelas ${classRecord.name}. Silakan langsung masuk dengan password kamu.`
+        `User dengan username '${displayName}' di kelas ${classRecord.name} sudah pernah mendaftar.`
       );
     }
 
-    // Hash password pribadi murid
+    // Hash password pribadi murid (tanpa mereset riwayat gagal login IP pada endpoint registrasi)
     const userPasswordHash = await this.hasher.hash(input.password);
+    await this.repo.createLoginAttempt({
+      ip,
+      classId: classRecord.id,
+      classKey: keys.classKey,
+      usernameKey: keys.usernameKey,
+      success: true,
+    });
 
-    await this.recordLoginSuccess(ip, classRecord, keys);
-
-    const user = await this.findOrCreateStudent(classRecord, displayName, userPasswordHash);
+    const user = await this.createNewStudent(classRecord, displayName, userPasswordHash);
+    if (this.googleSheets?.isConfigured()) {
+      void this.googleSheets
+        .appendStudentRegistration({
+          registeredAt: new Date().toISOString(),
+          studentName: user.username || user.name || displayName,
+          className: classRecord.name,
+        })
+        .then(() => this.refreshSpreadsheetRoster())
+        .catch(() => undefined);
+    }
     return this.issueSession(user, classRecord, ip);
   }
 
@@ -163,6 +194,88 @@ export class AuthService {
     };
   }
 
+  /**
+   * Use Case: Perbarui nama dan kelas siswa yang sedang login
+   */
+  async updateProfile(userId: string, input: UpdateProfileInput): Promise<AuthUserResponse> {
+    const user = await this.repo.findUserByIdWithClass(userId);
+    if (!user || !user.isActive) {
+      throw accountDisabledError('Akun pengguna tidak aktif atau tidak ditemukan.');
+    }
+
+    const cleanClassName = input.className.trim();
+    const targetClassKey = normalizeKey(cleanClassName);
+    let classRecord = await this.repo.findClassByKey(targetClassKey);
+    const builtinTargetName = BUILTIN_CLASSES[targetClassKey];
+    if (!classRecord && builtinTargetName && typeof this.repo.ensureClass === 'function') {
+      const randomClassSecret = `${crypto.randomUUID()}-${crypto.randomUUID()}`;
+      const defaultHash = await this.hasher.hash(randomClassSecret);
+      classRecord = await this.repo.ensureClass({
+        name: builtinTargetName,
+        key: targetClassKey,
+        passwordHash: defaultHash,
+      });
+    }
+    if (!classRecord) {
+      throw notFoundError(`Kelas '${cleanClassName}' tidak ditemukan.`);
+    }
+    if (!classRecord.isActive) {
+      throw accountDisabledError('Kelas tujuan sedang dinonaktifkan.');
+    }
+
+    const displayName = input.username.trim().replace(/\s+/g, ' ');
+    const studentUserKey = normalizeKey(displayName);
+    const conflict = await this.repo.findStudentInClass(classRecord.id, studentUserKey);
+    if (conflict && conflict.id !== userId) {
+      throw conflictError(
+        `User dengan username '${displayName}' di kelas ${classRecord.name} sudah pernah mendaftar.`
+      );
+    }
+
+    const updated = await this.repo.updateStudentProfile(userId, {
+      displayName,
+      studentUserKey,
+      classId: classRecord.id,
+      userEmail: buildInternalEmail(studentUserKey, classRecord.key),
+    });
+
+    if (this.googleSheets?.isConfigured()) {
+      void this.refreshSpreadsheetRoster().catch(() => undefined);
+    }
+
+    return {
+      id: updated.id,
+      username: updated.username || updated.name,
+      role: updated.role,
+      class: updated.class,
+    };
+  }
+
+  private async refreshSpreadsheetRoster(): Promise<void> {
+    if (!this.googleSheets?.isConfigured() || typeof this.repo.listStudentsWithQuizProgress !== 'function') {
+      return;
+    }
+    const students = await this.repo.listStudentsWithQuizProgress();
+    const mapped: StudentRosterInput[] = students.map((s) => {
+      const quizObj = (s.progress?.quiz ?? null) as {
+        history?: Array<{ score?: number; date?: string }>;
+      } | null;
+      const history = Array.isArray(quizObj?.history) ? quizObj!.history : [];
+      const scores = history
+        .map((h) => Number(h.score))
+        .filter((n) => !Number.isNaN(n));
+      return {
+        studentName: s.username || s.name,
+        className: s.class?.name || '-',
+        registeredAt: s.createdAt.toISOString(),
+        quizScores: scores,
+        lastQuizScore: scores.length > 0 ? scores[0]! : null,
+        lastQuizAt: history[0]?.date ?? null,
+      };
+    });
+    await this.googleSheets.syncStudentRoster(mapped);
+  }
+
   // ---------------------------------------------------------------------------
   // Private helper methods - Satu tanggung jawab per method
   // ---------------------------------------------------------------------------
@@ -178,7 +291,17 @@ export class AuthService {
   }
 
   private async findActiveClass(ip: string, keys: LoginKeys) {
-    const classRecord = await this.repo.findClassByKey(keys.classKey);
+    let classRecord = await this.repo.findClassByKey(keys.classKey);
+    const builtinClassName = BUILTIN_CLASSES[keys.classKey];
+    if (!classRecord && builtinClassName && typeof this.repo.ensureClass === 'function') {
+      const randomClassSecret = `${crypto.randomUUID()}-${crypto.randomUUID()}`;
+      const defaultHash = await this.hasher.hash(randomClassSecret);
+      classRecord = await this.repo.ensureClass({
+        name: builtinClassName,
+        key: keys.classKey,
+        passwordHash: defaultHash,
+      });
+    }
     if (!classRecord) {
       return this.failLogin(
         ip,
@@ -224,6 +347,36 @@ export class AuthService {
       usernameKey: keys.usernameKey,
       success: true,
     });
+  }
+
+  private async createNewStudent(
+    classRecord: { id: string; name: string; key: string },
+    displayName: string,
+    passwordHash: string
+  ) {
+    const studentUserKey = normalizeKey(displayName);
+    const userEmail = buildInternalEmail(studentUserKey, classRecord.key);
+    const payload = {
+      displayName,
+      userEmail,
+      studentUserKey,
+      passwordHash,
+    };
+
+    try {
+      if (typeof this.repo.createStudent === 'function') {
+        return await this.repo.createStudent(classRecord.id, payload);
+      }
+      return await this.repo.upsertStudent(classRecord.id, payload);
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'P2002') {
+        throw conflictError(
+          `User dengan username '${displayName}' di kelas ${classRecord.name} sudah pernah mendaftar.`
+        );
+      }
+      throw err;
+    }
   }
 
   private async findOrCreateStudent(

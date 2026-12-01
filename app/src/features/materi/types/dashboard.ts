@@ -7,7 +7,12 @@ export interface MateriSubTopic {
   topicNumber: number;
   title: string;
   description: string;
-  route: '/materi/tahap-1' | '/materi/tahap-2' | '/materi/tahap-3' | '/materi/tahap-4';
+  route:
+    | '/materi/tahap-1'
+    | '/materi/tahap-2'
+    | '/materi/tahap-3'
+    | '/materi/tahap-4'
+    | '/materi/tahap-5';
 }
 
 export interface TimelineStepItem {

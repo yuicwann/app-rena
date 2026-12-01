@@ -68,16 +68,18 @@ export const TroubleshootContentSchema = z.object({
 
 export const QuizQuestionSchema = z.object({
   id: z.string(),
-  topic: z.enum(['Diagram Blok', 'IF', 'Limiter', 'Standar AM', 'Troubleshooting']),
+  topic: z.string().min(1),
   question: z.string(),
-  options: z.array(z.string()).length(4),
-  correctIndex: z.number().int().min(0).max(3),
+  options: z.array(z.string()).min(2).max(6),
+  correctIndex: z.number().int().min(0),
   explanation: z.string(),
-  difficulty: z.number().int().min(1).max(3),
-  needs_review: z.boolean(),
+  difficulty: z.number().int().min(1).max(3).default(1),
+  needs_review: z.boolean().default(false),
 });
 
 export const QuizContentSchema = z.object({
+  passScore: z.number().int().min(0).max(100).default(77),
+  timePerQuestionSeconds: z.number().int().min(5).max(300).default(30),
   questions: z.array(QuizQuestionSchema),
 });
 
